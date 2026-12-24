@@ -1,9 +1,8 @@
 # Roadmap and status
 
-Updated: 2026-12-23, at `0.19.19-5` (Mango 0.19.19). `0.19.19-4` was tried in a real
-session: the quick-tap rule works well. `-5` fixes how a selected tab group looks in move
-mode (accent around the shrunken window, no gap under its tabs); only tested headless.
-Mango version updates: `docs/UPDATE-STATUS.md`.
+Updated: 2026-12-23, at `0.19.19-6` (Mango 0.19.19). `0.19.19-4` was tried in a real
+session: the quick-tap rule works well. `-5` (tab groups in move mode) and `-6` (mouse
+dragging) have only been tested headless. Mango version updates: `docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real
@@ -37,6 +36,7 @@ display/pointer); **tests** = unit tests only; **unverified** = never run.
 | **Move mode, first version (`-22`)**: hold Super+Shift (150 ms delay, 150 ms linger): the active display's windows shrink onto translucent tiles, animated; windows glide into the new layout on each move (live preview); accent on the active window, brighter active tile; off inside a tab group; `cosmic_dwindle` only; off switch `cosmic_move_mode_enable=0`. Owner: "working well". See DESIGN.md "Move mode" | live (maintainer, `-21`/`-22`) + headless |
 | **Move mode feedback (`0.19.19-3`)**: starts after a first real move (arrow up, keys held 120 ms more, `cosmic_move_mode_delay`) or at once on the second; returns when the window leaves a tab group; tab bars shrink with their window; a selected group is one tile with one outline (also outside move mode); works for a selected tab group | headless + screenshots |
 | **Move mode (`0.19.19-4`)**: floating windows fade; fullscreen windows become tiles; settings (`cosmic_move_mode_*`) | headless + screenshots |
+| **Dragging with the mouse (`0.19.19-6`)**: move mode view, edge = split, middle = tabs, tab groups stay whole, other displays | headless (virtual mouse) + screenshots |
 | `cosmic_scroller` on a real display | animations, pointer focus, multi-monitor, clipping still unchecked |
 
 ## Next
@@ -44,8 +44,7 @@ display/pointer); **tests** = unit tests only; **unverified** = never run.
 The working notes for the move-mode items are in DESIGN.md ("Agreed design, not
 built yet").
 
-1. **Move mode with the mouse** (the maintainer's top interest): tiles, a floating dragged
-   window, a tab drop zone with a "tab" label. Then move mode in `cosmic_scroller`.
+1. **Move mode in `cosmic_scroller`**, keys and mouse.
 2. **`cosmic_scroller` on a real display** (animations, pointer focus, multi-monitor,
    clipping): still unchecked by the maintainer.
 3. **Group-aware moves for floating/fullscreen/maximized windows**: the maintainer has not

@@ -302,6 +302,17 @@ selected (`Super+[`), which moves like a window. Options and hooks:
   window's own values, so its focus animation keeps working underneath.
 * **Fullscreen windows** need no code: Mango's `arrange` ends another window's
   fullscreen as soon as a tiled window moves, so it is a normal tile by then.
+* **Mouse drags** (cosmic_dwindle, a tiled window, always on while move mode is
+  enabled). Mango's own drag code floats the window and draws it scaled
+  (`drag_card_tree`); `move_mode_drag` shows the view around it after 5 px.
+  `cosmic_drop_at` (dispatch/cosmic.c) is the only rule for where a drop lands; the
+  preview, the drop and the plain drop area (move mode off) all ask it. Zones are
+  COSMIC's: the middle third is the tab group, otherwise the nearest edge splits the
+  slot in half. COSMIC's drops between the members of a group are not ported.
+  The target makes room (`shown_slot`), the free half lights up; over a tab zone the
+  target's tile lights up and the dragged window says "tab". Dropping on a tab puts the
+  window right behind that tab. A grab ends in many places, so the end is noticed by
+  polling (`drag_goes_on` in `on_tick`), not by hooks.
 * **Settings**: `cosmic_move_mode_*`, all listed with their defaults in
   `packaging/mangowm-cosmic/cosmic.conf` (a test checks that list parses).
 * Mirror scale is **uniform** (`k = s * min(slot_w/win_w, slot_h/win_h)`, `s` = 0.92
@@ -374,9 +385,5 @@ since the group stays where it is. Otherwise (a fork) only the neighbours are.
 
 ### Agreed design, not built yet
 
-* **Mouse drags**: windows still shrink onto tiles, no outlines; the dragged window
-  floats (scaled, accent border); the target tile highlights; the **centre of a
-  target is the "tab" drop zone** with a label (say "tab", never "stack"). Reuse
-  `c->droparea` and the `drag_card_tree` code in `manage/drag_drop.c`.
 * **`cosmic_scroller`** support, later (maintainer: not a priority yet).
 

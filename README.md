@@ -20,6 +20,8 @@ entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
   a whole, or merge it into tabs that remember their layout.
 * **Move mode**: keep holding Super+Shift after a move and the windows shrink onto tiles,
   so you can see where the next move goes. Every part of it can be configured.
+* **Dragging with the mouse** (Mango's `moveresize,curmove` bind): the same view shows
+  where the window will land. Drop near an edge to split a window, in its middle to make tabs.
 * **`cosmic_scroller`** (experimental, only tested headless): Mango's scrolling columns,
   where each column is a COSMIC tree.
 
