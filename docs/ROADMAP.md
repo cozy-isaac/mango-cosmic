@@ -1,8 +1,10 @@
 # Roadmap and status
 
-Updated: 2026-12-24, at `0.19.19-8` (Mango 0.19.19), which the maintainer runs in a real
-session: move mode and dragging with the mouse look good. Mango version updates:
-`docs/UPDATE-STATUS.md`.
+Updated: 2026-12-24, at `0.19.19-9` (Mango 0.19.19). `-8` was checked in a real session:
+move mode and dragging in `cosmic_dwindle` look good, and `cosmic_scroller` is in daily use with
+the keyboard, also between displays. `-9` (move mode and dragging in `cosmic_scroller`) has
+only been tested headless. Dragging between displays has never been tried on real ones.
+Mango version updates: `docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real
@@ -17,7 +19,7 @@ display/pointer); **tests** = unit tests only; **unverified** = never run.
 | Tab-stack moves (reorder, move out at the end/Up/Down, join a stack) | live (maintainer, `-2`) + live (headless) in both layouts |
 | Window crossing to another display joins the top-level group at the edge | live (headless) in both layouts. **The `-3` fix was incomplete** (see DESIGN.md); fixed in `-4` |
 | Group boundaries in `dwindle_remove` / insert helpers (`group_start`) | tests |
-| **`cosmic_scroller` layout**: strip of COSMIC trees, scrolling/centering, new column beside focus, COSMIC moves with list-like strip rules, tab stacks, width presets, `resizewin`/mouse resize, config flag `cosmic_scroller_literal` | live (headless); not on a real display |
+| **`cosmic_scroller` layout**: strip of COSMIC trees, scrolling/centering, new column beside focus, COSMIC moves with list-like strip rules, tab stacks, width presets, `resizewin`/mouse resize, config flag `cosmic_scroller_literal` | live (maintainer: keyboard moves, also between displays) |
 | Packaging beside stock (`mango-cosmic`, own login entry, own config) | verified (builds, parses real config, no file overlap, live suite passes against the packaged binary) |
 | `update.sh`, `refresh-patch.sh`, `--check`, `--rebuild` | verified against real tags and a scratch full flow |
 | Headless live test harness (`test/headless.sh`, `test/mm`, `test/live-*.sh`) | in use |
@@ -38,22 +40,16 @@ display/pointer); **tests** = unit tests only; **unverified** = never run.
 | **Move mode (`0.19.19-4`)**: floating windows fade; fullscreen windows become tiles; settings (`cosmic_move_mode_*`) | headless + screenshots |
 | **Dragging with the mouse (`0.19.19-6`)**: move mode view, edge = split, middle = tabs, tab groups stay whole, other displays | headless (virtual mouse) + screenshots |
 | **Drop zones of groups (`0.19.19-8`)**: along a group's edge = beside the whole group, between two windows = joins the row | headless (virtual mouse) + screenshots |
-| `cosmic_scroller` on a real display | animations, pointer focus, multi-monitor, clipping still unchecked |
+| **Move mode and dragging in `cosmic_scroller` (`0.19.19-9`)**: cropped to the display, drops make columns, resting at the side scrolls | headless (virtual mouse, two displays) + screenshots |
+| Dragging between displays, both layouts | headless only |
 
 ## Next
 
-The working notes for the move-mode items are in DESIGN.md ("Agreed design, not
-built yet").
-
-1. **Move mode in `cosmic_scroller`**, keys and mouse.
-2. **`cosmic_scroller` on a real display** (animations, pointer focus, multi-monitor,
-   clipping): still unchecked by the maintainer.
-3. **Group-aware moves for floating/fullscreen/maximized windows**: the maintainer has not
+1. **Group-aware moves for floating/fullscreen/maximized windows**: the maintainer has not
    hit this gap in daily use, so low priority.
-4. **`cosmic_vertical_scroller`**, drag-and-drop between columns, trackpad swipes for
-   the strip, and keeping a fullscreen window inside the strip.
-5. **Bottom-line indicator** under internally grouped tabs (deferred by the maintainer).
-6. When Arch ships a newer `mangowm`, port again (`packaging/update.sh --check <ver>`;
+2. **`cosmic_vertical_scroller`**, trackpad swipes for the strip, and keeping a fullscreen window inside the strip.
+3. **Bottom-line indicator** under internally grouped tabs (deferred by the maintainer).
+4. When Arch ships a newer `mangowm`, port again (`packaging/update.sh --check <ver>`;
    see UPDATING.md).
 
 ## Open questions

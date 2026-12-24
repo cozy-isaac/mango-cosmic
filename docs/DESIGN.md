@@ -147,7 +147,7 @@ mode:
 With `cosmic_scroller_literal=1` the strip is an ordinary row: the plain COSMIC
 rules apply (forks, wrapping the strip).
 
-Known gaps: vertical variant, drag-and-drop between columns, trackpad swipe
+Known gaps: vertical variant, trackpad swipe
 gestures, the stock `scroller_stack`/`exchange` family (a no-op here), and keeping
 a fullscreen window inside the strip.
 
@@ -182,7 +182,8 @@ a fullscreen window inside the strip.
   layouts. It also passes against the built package's binary.
 * Live-tested by the maintainer on a real session (package -2): `move_client` in
   `cosmic_dwindle` ("almost perfectly") and the tab-stack moves.
-* **Not** verified on real hardware: any of `cosmic_scroller`, the arrival fix,
+* `cosmic_scroller` is in daily use by the maintainer: keyboard moves, also between displays.
+* **Not** verified on real hardware: the arrival fix,
   pointer interaction (headless has no pointer), animations (disabled in the
   headless config), multi-monitor with real outputs and scaling.
 
@@ -390,7 +391,22 @@ same windows as an existing one (only its direction changes, e.g. `R(R(a,b*),c)`
 moving up gives `R(C(b*,a),c)`), all of it is outlined, including the moving window,
 since the group stays where it is. Otherwise (a fork) only the neighbours are.
 
-### Agreed design, not built yet
+### In `cosmic_scroller`
 
-* **`cosmic_scroller`** support, later (maintainer: not a priority yet).
+Same view, with three differences:
+
+* **Cropping**: the strip runs on past the display, so tiles, windows, tabs and outlines
+  are cut to it (`mm.clip`, `put_rect`); otherwise they would show on the display beside it.
+* **Drops** (`dwindle_cosmic_strip_zone`): the border between two columns, the ends of the
+  strip, and the sides of a column of several windows are a new column. So is the side of a
+  lone window (`CosmicZone.strip`): never a pair inside a column, as with the keyboard. The
+  rest is as in `cosmic_dwindle`, inside the column. With `cosmic_scroller_literal=1` the
+  sides make pairs. A window that was a column of its own keeps its width.
+* **Preview**: the strip may scroll after a drop, so the dry run is the layout itself on
+  a copy (`strip_place`, `cosmic_scroller_measure`).
+
+A dragged window that rests within 32 px of the side of the display for 350 ms scrolls in the next
+column that sticks out there, then one every 700 ms (`drag_scroll`,
+`cosmic_scroller_reveal_next`). The strip then stays on that column (`reveal`) until the drop.
+Tests: `live-strip-view.sh`, `expect_strip` in `test_cosmic_move.c`.
 
