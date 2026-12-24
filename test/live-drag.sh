@@ -25,7 +25,12 @@ grab() { at "$1" 50 50; mouse down; sleep 0.1; }
 box() { cl "$1" | jq -c '{x,y,width,height}'; }
 drop() { mon | jq -c '.move_mode_drop|{x,y,width,height}'; }
 side() { mon | jq -r '.move_mode_drop|"\(.target) \(.side) \(.label)"'; }
-letgo() { mouse up; sleep 0.5; }
+# after every drop: no window, shown or hidden in a tab, keeps the drop highlight
+letgo() {
+	mouse up; sleep 0.5
+	local left; left=$("$mm" get all-clients | jq -c '[.clients[]|select(.drop_area)|.id]')
+	[ "$left" = "[]" ] || check "no drop highlight left (line ${BASH_LINENO[0]})" "$left" "[]"
+}
 for _ in 1 2 3; do "$mm" dispatch spawn,xterm >/dev/null; sleep 0.9; done
 
 grab 3

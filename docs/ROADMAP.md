@@ -1,8 +1,9 @@
 # Roadmap and status
 
-Updated: 2026-12-23, at `0.19.19-6` (Mango 0.19.19). `0.19.19-4` was tried in a real
-session: the quick-tap rule works well. `-5` (tab groups in move mode) and `-6` (mouse
-dragging) have only been tested headless. Mango version updates: `docs/UPDATE-STATUS.md`.
+Updated: 2026-12-23, at `0.19.19-7` (Mango 0.19.19). `0.19.19-6` was tried in a real
+session: dragging works mostly well, but a drop into tabs left Mango's drop highlight on
+the window underneath; `-7` fixes that (only tested headless). Mango version updates:
+`docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real
