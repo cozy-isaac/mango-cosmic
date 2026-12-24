@@ -32,7 +32,7 @@ It needs **exactly** the `mangowm` version in `packaging/mangowm-cosmic/PKGBUILD
 
 ```sh
 pacman -Q mangowm        # must be 0.19.19
-git clone <this repository> && cd mango-cosmic/packaging/mangowm-cosmic
+git clone https://github.com/cozy-isaac/mango-cosmic.git && cd mango-cosmic/packaging/mangowm-cosmic
 makepkg -si
 ```
 
