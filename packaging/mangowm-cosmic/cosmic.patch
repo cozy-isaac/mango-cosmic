@@ -26,18 +26,19 @@ index 98f95d29..c7fedcca 100644
  
  	int32_t hotarea_size;
 diff --git a/include/mango/dispatch/bind.h b/include/mango/dispatch/bind.h
-index 9366193c..abb648a9 100644
+index 9366193c..0f91d7f4 100644
 --- a/include/mango/dispatch/bind.h
 +++ b/include/mango/dispatch/bind.h
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  #ifndef __BIND_H__
  #define __BIND_H__ 1
  
++#include "mango/layout/dwindle_cosmic.h"
 +#include <wlr/util/box.h>
  #include "mango/common/types.h"
  #include <stdbool.h>
  #include <stdint.h>
-@@ -128,6 +129,36 @@ int32_t sleep_monitor(const Arg *arg);
+@@ -128,6 +130,44 @@ int32_t sleep_monitor(const Arg *arg);
  int32_t wakeup_monitor(const Arg *arg);
  int32_t sleep_toggle_monitor(const Arg *arg);
  int32_t scroller_stack(const Arg *arg);
@@ -54,19 +55,27 @@ index 9366193c..abb648a9 100644
 +bool cosmic_selection_has(Monitor *m, Client *c);
 +bool cosmic_selection_is_tabs(Monitor *m);
 +
-+/* Where a window dragged with the mouse lands in a cosmic_dwindle layout: the
-+ * middle third of a slot is its tab group, the rest splits the slot on the
-+ * nearest edge (COSMIC's zones). target NULL: the display has no tiles. */
++/* Where a window dragged with the mouse lands in a cosmic_dwindle layout, by
++ * COSMIC's zones (dwindle_cosmic_zone). The middle third of a window is its tab
++ * group, the rest splits it on the nearest edge. The zones of whole groups only
++ * exist while move mode shows them. target and zone.group both NULL: the
++ * display has no tiles. */
 +typedef struct {
-+	Client *target;
-+	Client *tab;		 /* tab group: goes right behind this member */
-+	int32_t dir;		 /* side of the target; UNDIR = into its tab group */
-+	struct wlr_box box;	 /* the slot it gets */
-+	struct wlr_box rest; /* what the target keeps */
++	Client *target; /* NULL also for a zone of a group */
++	Client *tab;	/* tab group: goes right behind this member */
++	int32_t dir;	/* side of the target or group; UNDIR = into its tab group,
++					 * or between two items of the group */
++	CosmicZone zone;
++	struct wlr_box box; /* the slot it gets; set by cosmic_drop_preview */
 +} CosmicDrop;
++/* The layout after the drop, to be freed with dwindle_free_tree; NULL when no
++ * slot changes (into tabs, empty display). Fills in d->box. */
++DwindleNode *cosmic_drop_preview(Monitor *m, Client *dragged, CosmicDrop *d);
 +bool cosmic_drop_at(Monitor *m, const Client *dragged, double x, double y,
 +					CosmicDrop *out);
 +void cosmic_drop_place(Client *c, const CosmicDrop *d);
++/* Takes a window out of the layout to be dragged: its group shares the space. */
++void cosmic_drag_lift(Client *c);
 +void cosmic_selection_destroy(Monitor *m);
 +void client_group_join_after(Client *need_join_client,
 +							 Client *need_replace_client);
@@ -159,10 +168,10 @@ index df47734d..bbbcc004 100644
  // Counts nodes in the same direction (N_old).
 diff --git a/include/mango/layout/dwindle_cosmic.h b/include/mango/layout/dwindle_cosmic.h
 new file mode 100644
-index 00000000..3d772a15
+index 00000000..d81e189b
 --- /dev/null
 +++ b/include/mango/layout/dwindle_cosmic.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,159 @@
 +#ifndef __DWINDLE_COSMIC_H__
 +#define __DWINDLE_COSMIC_H__
 +
@@ -223,6 +232,33 @@ index 00000000..3d772a15
 +bool dwindle_cosmic_split_out(DwindleNode **root, DwindleNode *anchor,
 +							  DwindleNode *new_leaf, CosmicDir dir,
 +							  const CosmicOps *ops);
++
++/* Where a window dragged with the mouse would go. Like COSMIC: a strip along
++ * each edge of a group is the whole group's (outer groups first), one between
++ * two of its items is a new item there, the rest belongs to the windows. */
++typedef struct {
++	DwindleNode *group; /* top split of the group; NULL: a window */
++	int after;			/* new item behind this one; -1: at the edge `dir` */
++	CosmicDir dir;		/* edge of the group, or side of the window */
++	DwindleNode *leaf;	/* the window, when group is NULL */
++	int32_t x, y, w, h; /* what the strips leave of the window's slot */
++} CosmicZone;
++
++/* Uses the slots of the last layout pass. hover: the zone shown now (its strip
++ * is wider, so it does not flicker), may be stale or NULL. For a window, dir is
++ * left to the caller. */
++bool dwindle_cosmic_zone(DwindleNode *root, double x, double y,
++						 const CosmicZone *hover, CosmicZone *out);
++/* Puts new_leaf there: a group's edge along its direction and a place between
++ * items give it an equal share; other edges wrap the group or window. */
++bool dwindle_cosmic_zone_insert(DwindleNode **root, const CosmicZone *z,
++								DwindleNode *new_leaf);
++/* The tree after that insertion of c, laid out in the given area, as a copy to
++ * be freed with dwindle_free_tree; NULL on failure. */
++DwindleNode *dwindle_cosmic_zone_preview(DwindleNode *root, const CosmicZone *z,
++										 Client *c, int32_t x, int32_t y,
++										 int32_t w, int32_t h, int32_t gap_h,
++										 int32_t gap_v);
 +
 +/* cosmic_scroller helpers. The strip is the root row; a root that is not a row
 + * is a strip of one item. */
@@ -496,10 +532,10 @@ index a4111f61..af373ccc 100644
  bool is_overcircle_mode(const Monitor *m);
 diff --git a/include/mango/manage/move_mode.h b/include/mango/manage/move_mode.h
 new file mode 100644
-index 00000000..011fa70a
+index 00000000..d758ea25
 --- /dev/null
 +++ b/include/mango/manage/move_mode.h
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,41 @@
 +#ifndef MANGO_MOVE_MODE_H
 +#define MANGO_MOVE_MODE_H
 +/* COSMIC-style "move mode": from the first move until the move modifiers are
@@ -523,6 +559,8 @@ index 00000000..011fa70a
 +void move_mode_drag_card_gone(Client *c);
 +bool move_mode_drop(CosmicDrop *out); /* where it would land (IPC, tests) */
 +bool move_mode_drop_label(void);
++bool move_mode_shown_slot(Client *c, struct wlr_box *out); /* tests */
++const CosmicZone *move_mode_drop_zone(void);
 +bool move_mode_active(void);
 +int move_mode_tile_count(void);
 +Monitor *move_mode_monitor(void);
@@ -540,7 +578,7 @@ index 00000000..011fa70a
 +
 +#endif
 diff --git a/src/animation/client.c b/src/animation/client.c
-index c9844bf3..154c1e73 100644
+index c9844bf3..f365c260 100644
 --- a/src/animation/client.c
 +++ b/src/animation/client.c
 @@ -2,6 +2,7 @@
@@ -578,7 +616,7 @@ index c9844bf3..154c1e73 100644
  
  	if (dwindle_familiar) {
  		bool split_h = width >= height;
-@@ -1115,6 +1116,18 @@ void client_set_drop_area(Client *c) {
+@@ -1115,6 +1116,21 @@ void client_set_drop_area(Client *c) {
  		client_width, client_height, &drop_box);
  	drop_box.x += bw;
  	drop_box.y += bw;
@@ -589,7 +627,10 @@ index c9844bf3..154c1e73 100644
 +		cd.target == c) { /* the zones this layout drops by */
 +		struct wlr_box win = {c->geom.x + bw, c->geom.y + bw, client_width,
 +							  client_height};
-+		wlr_box_intersection(&drop_box, &cd.box, &win);
++		dwindle_free_tree(
++			cosmic_drop_preview(c->mon, server.grab_client, &cd));
++		if (cd.dir == UNDIR || !wlr_box_intersection(&drop_box, &cd.box, &win))
++			drop_box = win;
 +		drop_box.x -= c->geom.x;
 +		drop_box.y -= c->geom.y;
 +		drop_direction = cd.dir;
@@ -597,7 +638,7 @@ index c9844bf3..154c1e73 100644
  
  	if (!first_draw && c->drop_direction == drop_direction)
  		return;
-@@ -2188,7 +2201,7 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
+@@ -2188,7 +2204,7 @@ void resize(Client *c, struct wlr_box geo, ResizeOpts opts) {
  		c->fake_no_border = false;
  	}
  
@@ -973,10 +1014,10 @@ index 66042b18..51f55ba9 100644
  	DwindleNode *root = c->mon->pertag->dwindle_root[tag];
 diff --git a/src/dispatch/cosmic.c b/src/dispatch/cosmic.c
 new file mode 100644
-index 00000000..3d947035
+index 00000000..9d75e591
 --- /dev/null
 +++ b/src/dispatch/cosmic.c
-@@ -0,0 +1,882 @@
+@@ -0,0 +1,922 @@
 +/* cosmic_move,<dir>: COSMIC-style directional move for cosmic_dwindle and
 + * cosmic_scroller. Tree logic lives in layout/dwindle_cosmic.c; this file only
 + * connects it to clients, tab groups and monitors. Other layouts, including
@@ -1752,72 +1793,104 @@ index 00000000..3d947035
 +	}
 +}
 +
++static struct wlr_box drop_area(Monitor *m, bool alone, int32_t *gh,
++								int32_t *gv) {
++	bool on = server.enable_gaps && !(alone && config.smartgaps);
++	int32_t oh = on ? m->gappoh : 0, ov = on ? m->gappov : 0;
++	*gh = on ? m->gappih : 0;
++	*gv = on ? m->gappiv : 0;
++	return (struct wlr_box){m->w.x + oh, m->w.y + ov, m->w.width - 2 * oh,
++							m->w.height - 2 * ov};
++}
++
++/* over the tabs of leaf's group, which move mode draws shrunken with it? */
++static Client *drop_on_tab(const DwindleNode *leaf, double x, double y) {
++	Client *t = leaf->client;
++	if (!client_is_group_member(t) || !client_wants_group_bar(t))
++		return NULL;
++	float k = move_mode_active() ? config.cosmic_move_mode_scale : 1.0f;
++	double top = leaf->slot_y + leaf->slot_h * (1.0 - k) / 2;
++	double left = leaf->slot_x + leaf->slot_w * (1.0 - k) / 2;
++	double w = leaf->slot_w * k;
++	if (y < top || y >= top + config.group_bar_height * k || x < left ||
++		x >= left + w)
++		return NULL;
++	int n = 0;
++	for (Client *it = client_group_head(t); it; it = it->group_next)
++		n++;
++	int i = (int)((x - left) * n / w);
++	Client *it = client_group_head(t);
++	while (it && i-- > 0 && it->group_next)
++		it = it->group_next;
++	return it;
++}
++
 +bool cosmic_drop_at(Monitor *m, const Client *dragged, double x, double y,
 +					CosmicDrop *out) {
-+	*out = (CosmicDrop){.dir = UNDIR};
++	*out = (CosmicDrop){.dir = UNDIR, .zone.after = -1};
 +	if (!m || m->isoverview)
 +		return false;
 +	uint32_t tag = get_mon_curtag(m);
 +	if (m->pertag->ltidxs[tag]->id != COSMIC_DWINDLE)
 +		return false;
-+	int32_t gh = server.enable_gaps ? m->gappih : 0;
-+	int32_t gv = server.enable_gaps ? m->gappiv : 0;
-+	DwindleNode *leaf = NULL;
++	DwindleNode *leaf = NULL, *root = m->pertag->dwindle_root[tag];
 +	double dist = 0;
-+	drop_nearest(m->pertag->dwindle_root[tag], dragged, x, y, &leaf, &dist);
-+	if (!leaf) {
-+		int32_t oh = server.enable_gaps && !config.smartgaps ? m->gappoh : 0;
-+		int32_t ov = server.enable_gaps && !config.smartgaps ? m->gappov : 0;
-+		out->box = (struct wlr_box){m->w.x + oh, m->w.y + ov,
-+									m->w.width - 2 * oh, m->w.height - 2 * ov};
++	drop_nearest(root, dragged, x, y, &leaf, &dist);
++	if (!leaf)
++		return true;
++	Client *tab = drop_on_tab(leaf, x, y);
++	if (tab) {
++		out->target = leaf->client;
++		out->tab = tab;
 +		return true;
 +	}
-+	Client *t = leaf->client;
-+	struct wlr_box s = {leaf->slot_x, leaf->slot_y, leaf->slot_w, leaf->slot_h};
-+	out->target = out->tab = t;
-+	out->box = out->rest = s;
-+	double rx = (x - s.x) / s.width, ry = (y - s.y) / s.height;
-+
-+	/* on the tabs, which move mode draws shrunken with their window */
-+	if (client_is_group_member(t) && client_wants_group_bar(t)) {
-+		float k = move_mode_active() ? config.cosmic_move_mode_scale : 1.0f;
-+		double top = s.y + s.height * (1.0 - k) / 2;
-+		double left = s.x + s.width * (1.0 - k) / 2, w = s.width * k;
-+		if (y >= top && y < top + config.group_bar_height * k && x >= left &&
-+			x < left + w) {
-+			int n = 0, i;
-+			for (Client *it = client_group_head(t); it; it = it->group_next)
-+				n++;
-+			i = (int)((x - left) * n / w);
-+			Client *it = client_group_head(t);
-+			while (it && i-- > 0 && it->group_next)
-+				it = it->group_next;
-+			if (it)
-+				out->tab = it;
-+			return true;
-+		}
++	static const int32_t side[] = {LEFT, RIGHT, UP, DOWN};
++	CosmicZone z = {.after = -1,
++					.leaf = leaf,
++					.x = leaf->slot_x,
++					.y = leaf->slot_y,
++					.w = leaf->slot_w,
++					.h = leaf->slot_h};
++	if (move_mode_active() && !dwindle_find_leaf(root, (Client *)dragged)) {
++		CosmicZone g;
++		if (dwindle_cosmic_zone(root, x, y, move_mode_drop_zone(), &g))
++			z = g;
 +	}
++	if (z.group) {
++		out->zone = z;
++		if (z.after < 0)
++			out->dir = side[z.dir];
++		return true;
++	}
++	out->target = out->tab = z.leaf->client;
++	double rx = (x - z.x) / z.w, ry = (y - z.y) / z.h;
 +	if (rx >= 1.0 / 3 && rx < 2.0 / 3 && ry >= 1.0 / 3 && ry < 2.0 / 3)
 +		return true;
-+
 +	double ex = rx < 0.5 ? rx : 1.0 - rx, ey = ry < 0.5 ? ry : 1.0 - ry;
-+	/* the halves as dwindle_assign cuts them */
-+	struct wlr_box a = s, b = s;
-+	if (ex < ey) {
-+		out->dir = rx < 0.5 ? LEFT : RIGHT;
-+		a.width = MANGO_MAX(1, (int32_t)(s.width * 0.5f) - gh / 2);
-+		b.x = s.x + a.width + gh;
-+		b.width = MANGO_MAX(1, s.width - a.width - gh);
-+	} else {
-+		out->dir = ry < 0.5 ? UP : DOWN;
-+		a.height = MANGO_MAX(1, (int32_t)(s.height * 0.5f) - gv / 2);
-+		b.y = s.y + a.height + gv;
-+		b.height = MANGO_MAX(1, s.height - a.height - gv);
-+	}
-+	bool first = out->dir == LEFT || out->dir == UP;
-+	out->box = first ? a : b;
-+	out->rest = first ? b : a;
++	if (ex < ey)
++		z.dir = rx < 0.5 ? CD_LEFT : CD_RIGHT;
++	else
++		z.dir = ry < 0.5 ? CD_UP : CD_DOWN;
++	out->zone = z;
++	out->dir = side[z.dir];
 +	return true;
++}
++
++DwindleNode *cosmic_drop_preview(Monitor *m, Client *dragged, CosmicDrop *d) {
++	int32_t gh, gv;
++	bool empty = !d->target && !d->zone.group;
++	struct wlr_box a = drop_area(m, empty, &gh, &gv);
++	d->box = a;
++	if (empty || (d->target && d->dir == UNDIR))
++		return NULL;
++	DwindleNode *t = dwindle_cosmic_zone_preview(
++		m->pertag->dwindle_root[get_mon_curtag(m)], &d->zone, dragged, a.x, a.y,
++		a.width, a.height, gh, gv);
++	DwindleNode *leaf = t ? dwindle_find_leaf(t, dragged) : NULL;
++	if (leaf)
++		d->box = (struct wlr_box){leaf->slot_x, leaf->slot_y, leaf->slot_w,
++								  leaf->slot_h};
++	return t;
 +}
 +
 +/* All tabs of c, in order, into the tab group behind `after`. */
@@ -1847,17 +1920,25 @@ index 00000000..3d947035
 +		drop_into_tabs(c, d->tab);
 +		return;
 +	}
-+	CosmicDir dir;
-+	DwindleNode **root = &c->mon->pertag->dwindle_root[get_mon_curtag(c->mon)];
-+	if (t && cosmic_dir(d->dir, &dir)) {
-+		if (dwindle_find_leaf(*root, c))
-+			dwindle_remove(root, c);
-+		DwindleNode *at = dwindle_find_leaf(*root, t);
-+		DwindleNode *leaf = at ? dwindle_new_leaf(c) : NULL;
-+		if (leaf && !dwindle_cosmic_split_out(root, at, leaf, dir, NULL))
++	if (d->zone.group || d->zone.leaf) {
++		DwindleNode *leaf = dwindle_new_leaf(c);
++		if (leaf &&
++			!dwindle_cosmic_zone_insert(
++				&c->mon->pertag->dwindle_root[get_mon_curtag(c->mon)], &d->zone,
++				leaf))
 +			free(leaf); /* the layout adds it like a new window */
 +	}
 +	client_set_floating(c, 0, false);
++}
++
++void cosmic_drag_lift(Client *c) {
++	uint32_t tag = get_mon_curtag(c->mon);
++	if (c->mon->pertag->ltidxs[tag]->id != COSMIC_DWINDLE)
++		return;
++	DwindleNode **root = &c->mon->pertag->dwindle_root[tag];
++	DwindleNode *leaf = dwindle_find_leaf(*root, c);
++	if (leaf && dwindle_cosmic_extract(root, leaf))
++		dwindle_free_tree(leaf);
 +}
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
 index 95bc3465..9d3a5c79 100644
@@ -1959,7 +2040,7 @@ index a316da63..79c8bd20 100644
  			pointer_focus(c, surface, sx, sy, time);
  		}
 diff --git a/src/ipc/ipc.c b/src/ipc/ipc.c
-index 593f31e0..9a5ff0e4 100644
+index 593f31e0..4463afa1 100644
 --- a/src/ipc/ipc.c
 +++ b/src/ipc/ipc.c
 @@ -1,3 +1,5 @@
@@ -1997,7 +2078,7 @@ index 593f31e0..9a5ff0e4 100644
  	cJSON_AddBoolToObject(obj, "is_group_focus",
  						  client_is_group_member(c) && c->is_group_focus);
  	cJSON_AddBoolToObject(obj, "is_visible", c->mon && VISIBLEON(c, c->mon));
-@@ -611,6 +621,19 @@ cJSON *build_client_json(Client *c) {
+@@ -611,6 +621,27 @@ cJSON *build_client_json(Client *c) {
  	cJSON_AddNumberToObject(obj, "height", c->geom.height);
  	cJSON_AddNumberToObject(obj, "scroller_proportion",
  							(double)c->scroller_proportion);
@@ -2011,13 +2092,21 @@ index 593f31e0..9a5ff0e4 100644
 +		cJSON_AddBoolToObject(obj, "configure_pending", c->configure_serial != 0);
 +		cJSON_AddBoolToObject(obj, "move_mode_hidden", c->mm_hidden);
 +		cJSON_AddNumberToObject(obj, "move_mode_fade", c->mm_fade);
++		struct wlr_box ms;
++		if (move_mode_shown_slot(c, &ms)) {
++			cJSON *o = cJSON_AddObjectToObject(obj, "move_mode_slot");
++			cJSON_AddNumberToObject(o, "x", ms.x);
++			cJSON_AddNumberToObject(o, "y", ms.y);
++			cJSON_AddNumberToObject(o, "width", ms.width);
++			cJSON_AddNumberToObject(o, "height", ms.height);
++		}
 +		cJSON_AddBoolToObject(obj, "drop_area",
 +							  c->droparea && c->droparea->node.enabled);
 +	}
  	return obj;
  }
  
-@@ -675,6 +698,65 @@ cJSON *build_monitor_json(Monitor *m) {
+@@ -675,6 +706,70 @@ cJSON *build_monitor_json(Monitor *m) {
  	cJSON_AddItemToObject(resp, "tags", build_tags_json(m));
  	cJSON_AddItemToObject(resp, "active_tags", monitor_active_tags(m));
  	cJSON_AddItemToObject(resp, "active_client", monitor_active_client(m));
@@ -2052,7 +2141,12 @@ index 593f31e0..9a5ff0e4 100644
 +		cJSON *o = cJSON_AddObjectToObject(resp, "move_mode_drop");
 +		if (dr.target)
 +			cJSON_AddNumberToObject(o, "target", dr.target->id);
-+		cJSON_AddStringToObject(o, "side", dr.target ? side[dr.dir] : "all");
++		cJSON_AddStringToObject(o, "side",
++								dr.target || (dr.zone.group && dr.dir != UNDIR)
++									? side[dr.dir]
++								: dr.zone.group ? "between"
++												: "all");
++		cJSON_AddBoolToObject(o, "group", dr.zone.group != NULL);
 +		cJSON_AddBoolToObject(o, "label", move_mode_drop_label());
 +		cJSON_AddNumberToObject(o, "x", dr.box.x);
 +		cJSON_AddNumberToObject(o, "y", dr.box.y);
@@ -2741,12 +2835,13 @@ index 26c034ab..96694544 100644
  void cleanup_monitor_dwindle(Monitor *m) {
 diff --git a/src/layout/dwindle_cosmic.c b/src/layout/dwindle_cosmic.c
 new file mode 100644
-index 00000000..04476e95
+index 00000000..8625759f
 --- /dev/null
 +++ b/src/layout/dwindle_cosmic.c
-@@ -0,0 +1,932 @@
+@@ -0,0 +1,1102 @@
 +#include "mango/layout/dwindle_cosmic.h"
 +#include "mango/layout/tab_shape.h"
++#include <math.h>
 +#include <stdlib.h>
 +#include <string.h>
 +
@@ -3677,6 +3772,175 @@ index 00000000..04476e95
 +	dwindle_free_tree(cp);
 +	return n;
 +}
++
++/* ---- dropping with the mouse -------------------------------------------- */
++
++#define ZONE_STRIP 32
++#define ZONE_STRIP_HOVER 80
++
++typedef struct {
++	int32_t x, y, w, h;
++} ZBox;
++
++static ZBox node_box(const DwindleNode *n) {
++	return n->is_split ? (ZBox){n->container_x, n->container_y, n->container_w,
++								n->container_h}
++					   : (ZBox){n->slot_x, n->slot_y, n->slot_w, n->slot_h};
++}
++
++/* never so thick that nothing is left of a small window */
++static int32_t strip(int32_t size, bool hover) {
++	int32_t want = hover ? ZONE_STRIP_HOVER : ZONE_STRIP;
++	int32_t most = size / (hover ? 4 : 8);
++	return want < most ? want : most;
++}
++
++bool dwindle_cosmic_zone(DwindleNode *root, double x, double y,
++						 const CosmicZone *hover, CosmicZone *out) {
++	memset(out, 0, sizeof(*out));
++	out->after = -1;
++	if (!root)
++		return false;
++	ZBox r = node_box(root);
++	if (r.w <= 0 || r.h <= 0)
++		return false;
++	/* the gaps around everything belong to the outermost edges */
++	x = x < r.x ? r.x : x > r.x + r.w - 1 ? r.x + r.w - 1 : x;
++	y = y < r.y ? r.y : y > r.y + r.h - 1 ? r.y + r.h - 1 : y;
++	DwindleNode *n = root;
++	while (n->is_split) {
++		static const CosmicDir dirs[4] = {CD_LEFT, CD_UP, CD_RIGHT, CD_DOWN};
++		bool here = hover && hover->group == n;
++		for (int i = 0; i < 4; i++) {
++			CosmicDir d = dirs[i];
++			int32_t t = strip(dir_axis_h(d) ? r.w : r.h,
++							  here && hover->after < 0 && hover->dir == d);
++			if (d == CD_LEFT	? x < r.x + t
++				: d == CD_UP	? y < r.y + t
++				: d == CD_RIGHT ? x >= r.x + r.w - t
++								: y >= r.y + r.h - t) {
++				out->group = n;
++				out->dir = d;
++				return true;
++			}
++		}
++		int32_t tx = strip(r.w, false), ty = strip(r.h, false);
++		r = (ZBox){r.x + tx, r.y + ty, r.w - 2 * tx, r.h - 2 * ty};
++
++		Block b;
++		if (!blk_load_top(&b, n))
++			return false;
++		double pos = b.h ? x : y;
++		DwindleNode *next = b.items[b.n - 1];
++		for (int i = 0; i < b.n - 1; i++) {
++			ZBox p = node_box(b.items[i]), q = node_box(b.items[i + 1]);
++			double end = b.h ? p.x + p.w : p.y + p.h;
++			double mid = (end + (b.h ? q.x : q.y)) / 2;
++			int32_t ps = b.h ? p.w : p.h, qs = b.h ? q.w : q.h;
++			int32_t t = strip(ps < qs ? ps : qs, here && hover->after == i);
++			if (fabs(pos - mid) < t / 2.0) {
++				out->group = n;
++				out->after = i;
++				blk_free(&b);
++				return true;
++			}
++			if (pos < mid) {
++				next = b.items[i];
++				break;
++			}
++		}
++		n = next;
++		blk_free(&b);
++		ZBox c = node_box(n);
++		int32_t x1 = r.x + r.w < c.x + c.w ? r.x + r.w : c.x + c.w;
++		int32_t y1 = r.y + r.h < c.y + c.h ? r.y + r.h : c.y + c.h;
++		r.x = r.x > c.x ? r.x : c.x;
++		r.y = r.y > c.y ? r.y : c.y;
++		r.w = x1 - r.x;
++		r.h = y1 - r.y;
++		if (r.w <= 0 || r.h <= 0)
++			r = c; /* tiny window: all of it is its own */
++	}
++	out->leaf = n;
++	out->x = r.x;
++	out->y = r.y;
++	out->w = r.w;
++	out->h = r.h;
++	return true;
++}
++
++bool dwindle_cosmic_zone_insert(DwindleNode **root, const CosmicZone *z,
++								DwindleNode *new_leaf) {
++	if (!root || !*root || !new_leaf || (!z->group && !z->leaf))
++		return false;
++	bool h = dir_axis_h(z->dir), first = !dir_forward(z->dir);
++	if (!z->group)
++		return tree_wrap(root, z->leaf, new_leaf, h, first, true);
++	if (z->after < 0 && z->group->split_h != h)
++		return tree_wrap(root, z->group, new_leaf, h, first, true);
++	Block b;
++	if (!blk_load_top(&b, z->group))
++		return false;
++	int pos = z->after >= 0 ? z->after + 1 : first ? 0 : b.n;
++	return blk_insert(root, &b, pos > b.n ? b.n : pos, new_leaf);
++}
++
++/* the node of the copy cp that stands for want in x */
++static DwindleNode *pv_twin(DwindleNode *x, DwindleNode *cp,
++							const DwindleNode *want) {
++	if (!x || !cp || !want)
++		return NULL;
++	if (x == want)
++		return cp;
++	DwindleNode *t = pv_twin(x->first, cp->first, want);
++	return t ? t : pv_twin(x->second, cp->second, want);
++}
++
++/* dwindle_assign without touching the windows */
++static void pv_assign(DwindleNode *n, ZBox a, int32_t gap_h, int32_t gap_v) {
++	if (!n->is_split) {
++		n->slot_x = a.x;
++		n->slot_y = a.y;
++		n->slot_w = a.w;
++		n->slot_h = a.h;
++		return;
++	}
++	n->container_x = a.x;
++	n->container_y = a.y;
++	n->container_w = a.w;
++	n->container_h = a.h;
++	ZBox p = a, q = a;
++	if (n->split_h) {
++		p.w = (int32_t)(a.w * n->ratio) - gap_h / 2;
++		p.w = p.w > 1 ? p.w : 1;
++		q.x = a.x + p.w + gap_h;
++		q.w = a.w - p.w - gap_h;
++	} else {
++		p.h = (int32_t)(a.h * n->ratio) - gap_v / 2;
++		p.h = p.h > 1 ? p.h : 1;
++		q.y = a.y + p.h + gap_v;
++		q.h = a.h - p.h - gap_v;
++	}
++	pv_assign(n->first, p, gap_h, gap_v);
++	pv_assign(n->second, q, gap_h, gap_v);
++}
++
++DwindleNode *dwindle_cosmic_zone_preview(DwindleNode *root, const CosmicZone *z,
++										 Client *c, int32_t x, int32_t y,
++										 int32_t w, int32_t h, int32_t gap_h,
++										 int32_t gap_v) {
++	DwindleNode *cp = pv_copy(root, NULL), *leaf = dwindle_new_leaf(c);
++	CosmicZone t = *z;
++	t.group = pv_twin(root, cp, z->group);
++	t.leaf = pv_twin(root, cp, z->leaf);
++	if (!cp || !leaf || !dwindle_cosmic_zone_insert(&cp, &t, leaf)) {
++		free(leaf);
++		dwindle_free_tree(cp);
++		return NULL;
++	}
++	pv_assign(cp, (ZBox){x, y, w, h}, gap_h, gap_v);
++	return cp;
++}
 diff --git a/src/layout/tab_shape.c b/src/layout/tab_shape.c
 new file mode 100644
 index 00000000..c11e31bb
@@ -4291,7 +4555,7 @@ index 3d76607b..0e366f92 100644
  }
  
 diff --git a/src/manage/drag_drop.c b/src/manage/drag_drop.c
-index 9bea946a..3b87947b 100644
+index 9bea946a..c3436cea 100644
 --- a/src/manage/drag_drop.c
 +++ b/src/manage/drag_drop.c
 @@ -3,6 +3,7 @@
@@ -4318,7 +4582,15 @@ index 9bea946a..3b87947b 100644
  	client_drag_card_restore_group_bars(c);
  	struct client_drag_card_surface *entry, *tmp;
  	wl_list_for_each_safe(entry, tmp, &c->drag_card_surfaces, link) {
-@@ -586,6 +589,7 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
+@@ -162,6 +165,7 @@ static void client_drag_card_destroy_nodes(Client *c) {
+ static void client_drag_begin_floating(Client *c) {
+ 	c->drag_to_tile = true;
+ 	exit_scroller_stack(c);
++	cosmic_drag_lift(c);
+ 	client_set_floating(c, 1, false);
+ 	c->drag_tile_float_backup_geom = c->float_geom;
+ 	c->old_stack_inner_per = 0.0f;
+@@ -586,6 +590,7 @@ void client_drag_motion(Client *c, double x, double y, bool wsov_drop_target) {
  		};
  		resize(c, c->float_geom, (ResizeOpts){.interact = 1});
  	}
@@ -4326,7 +4598,7 @@ index 9bea946a..3b87947b 100644
  }
  
  void client_drag_motion_wsov(double x, double y) {
-@@ -691,7 +695,12 @@ bool client_drag_finish_on_group(Client *c, double x, double y) {
+@@ -691,7 +696,12 @@ bool client_drag_finish_on_group(Client *c, double x, double y) {
  		client_set_drop_area(server.drop_client);
  		server.drop_client = NULL;
  	}
@@ -4340,7 +4612,7 @@ index 9bea946a..3b87947b 100644
  	mango_seat_pointer_clear_focus(server.seat);
  	return true;
  }
-@@ -778,7 +787,7 @@ void client_drag_place_tile_on(Client *c, Client *closest) {
+@@ -778,7 +788,7 @@ void client_drag_place_tile_on(Client *c, Client *closest) {
  			scroller_drop_tile(c, closest, 1);
  			return;
  		}
@@ -4349,11 +4621,14 @@ index 9bea946a..3b87947b 100644
  			uint32_t tag = get_client_tag_idx(c);
  			bool insert_before = (closest->drop_direction == LEFT ||
  								  closest->drop_direction == UP);
-@@ -812,5 +821,17 @@ void client_drag_place_tile_on(Client *c, Client *closest) {
+@@ -812,5 +822,20 @@ void client_drag_place_tile_on(Client *c, Client *closest) {
  }
  
  void client_drag_place_tile(Client *c) {
 +	CosmicDrop d;
++	if (c->mon && c->mon->pertag->ltidxs[get_mon_curtag(c->mon)]->id ==
++					  COSMIC_DWINDLE) /* it was fullscreen: it went back to its old tile for now */
++		dwindle_remove_client_in_tag(c->mon, get_mon_curtag(c->mon), c);
 +	if (cosmic_drop_at(c->mon, c, server.cursor->x, server.cursor->y, &d)) {
 +		/* before the drop: joining tabs swaps the shown window, and the
 +		 * highlight would stay on the one that gets hidden */
@@ -4399,10 +4674,10 @@ index 1c15b2b9..60fe545e 100644
  	cleanup_monitor_tab(m);
 diff --git a/src/manage/move_mode.c b/src/manage/move_mode.c
 new file mode 100644
-index 00000000..deddd2ae
+index 00000000..706216df
 --- /dev/null
 +++ b/src/manage/move_mode.c
-@@ -0,0 +1,1264 @@
+@@ -0,0 +1,1327 @@
 +#include "mango/manage/move_mode.h"
 +#include "mango/animation/client.h"
 +#include "mango/common/scene_node.h"
@@ -4430,6 +4705,9 @@ index 00000000..deddd2ae
 +#define MM_TRAIL 8
 +
 +#define MM_EDGE 3
++/* rest this long over a group's zone before it shows: they are thin and lie
++ * between the windows, so the pointer often just passes */
++#define MM_DWELL_MS 120
 +/* group outlines: where the active window would be grouped, per direction */
 +#define MM_OUTLINE_W 3
 +#define MM_MAX_OUTLINES 4
@@ -4500,7 +4778,11 @@ index 00000000..deddd2ae
 +	Client *dragc;
 +	double dragx, dragy;
 +	bool hasdrop;
-+	CosmicDrop drop;
++	CosmicDrop drop;	  /* shown now */
++	DwindleNode *sim;	  /* the layout after it, NULL: as it is */
++	CosmicDrop pend;	  /* a group's zone, not shown yet */
++	bool pending;
++	int64_t pendt;
 +	struct wlr_scene_rect *dtile, *dedge[4]; /* the slot it would get */
 +	MangoJumpLabel *label;					 /* "tab", on the dragged window */
 +	int ncards, trail;
@@ -4558,12 +4840,18 @@ index 00000000..deddd2ae
 +	return g;
 +}
 +
-+/* The slot a window is shown in: while one is dragged over its edge it makes
-+ * room, the way the drop would. */
++/* The slot a window is shown in: while one is dragged, the others already stand
++ * where the drop would put them. */
 +static struct wlr_box shown_slot(Client *c) {
-+	if (mm.hasdrop && mm.drop.target == c && mm.drop.dir != UNDIR)
-+		return mm.drop.rest;
++	DwindleNode *l = mm.hasdrop && mm.sim ? dwindle_find_leaf(mm.sim, c) : NULL;
++	if (l)
++		return (struct wlr_box){l->slot_x, l->slot_y, l->slot_w, l->slot_h};
 +	return slot_of(c, c->geom);
++}
++static void drop_clear(void) {
++	mm.hasdrop = mm.pending = false;
++	dwindle_free_tree(mm.sim);
++	mm.sim = NULL;
 +}
 +static bool drop_joins(const Client *c) {
 +	return mm.hasdrop && mm.drop.target == c && mm.drop.dir == UNDIR;
@@ -4586,6 +4874,7 @@ index 00000000..deddd2ae
 +static bool layout_ok(Monitor *m);
 +static void ensure_timers(void);
 +static void drag_end(void);
++static void drag_drop_update(bool now);
 +
 +/* the button is still down (the grab ends in many places, so ask) */
 +static bool drag_goes_on(void) {
@@ -5167,9 +5456,6 @@ index 00000000..deddd2ae
 +		mm.wins = wlr_scene_tree_create(mm.root);
 +	}
 +	mm.mon = m;
-+	if (mm.drag)
-+		mm.hasdrop = drag_goes_on() && cosmic_drop_at(m, mm.dragc, mm.dragx,
-+													 mm.dragy, &mm.drop);
 +	mm.grp = !mm.drag && cosmic_selection_box(m, &mm.grpbox);
 +	/* a selected tab group is one card: it looks like any window on the move */
 +	mm.tabgrp = mm.grp && cosmic_selection_is_tabs(m);
@@ -5273,6 +5559,8 @@ index 00000000..deddd2ae
 +static int on_tick(void *d) {
 +	if (mm.drag && !drag_goes_on())
 +		drag_end();
++	if (mm.pending)
++		drag_drop_update(false);
 +	int64_t now = now_ms();
 +	bool more = false;
 +	if (mm.p != mm.pto) {
@@ -5315,7 +5603,7 @@ index 00000000..deddd2ae
 +		mm.trail = MM_TRAIL;
 +	else if (mm.trail > 0)
 +		mm.trail--;
-+	if (more || (mm.active && mm.trail > 0))
++	if (more || mm.pending || (mm.active && mm.trail > 0))
 +		arm_tick();
 +	return 0;
 +}
@@ -5446,7 +5734,7 @@ index 00000000..deddd2ae
 +	if (mm.drag) {
 +		if (mm.active && m == mm.mon) {
 +			if (layout_ok(m))
-+				sync(m, true);
++				drag_drop_update(true); /* the slots have changed */
 +			else
 +				begin_leave();
 +		}
@@ -5532,29 +5820,71 @@ index 00000000..deddd2ae
 +	mm.dragy = y;
 +	Monitor *m = monitor_at_point(x, y);
 +	if (elsewhere || !layout_ok(m)) {
-+		mm.hasdrop = false;
++		drop_clear();
 +		label_update();
 +		begin_leave();
 +		return;
 +	}
-+	CosmicDrop was = mm.drop;
-+	bool had = mm.hasdrop, fresh = !mm.active;
-+	bool enter = fresh || mm.mon != m;
-+	mm.hasdrop = cosmic_drop_at(m, c, x, y, &mm.drop);
-+	if (enter && !fresh)
-+		clear_cards();
-+	mm.active = true;
-+	if (enter || had != mm.hasdrop || was.target != mm.drop.target ||
-+		was.dir != mm.drop.dir) {
-+		sync(m, !fresh);
-+		mm.trail = MM_TRAIL;
-+		arm_tick();
++	bool fresh = !mm.active, enter = fresh || mm.mon != m;
++	if (enter) {
++		drop_clear();
++		if (!fresh)
++			clear_cards();
 +	}
++	mm.active = true;
++	mm.mon = m;
++	drag_drop_update(enter);
 +	if (fresh)
 +		mm.p = mm.pfrom = mm.pto = 0;
 +	if (mm.pto == 0)
 +		set_p_target(1, MM_ENTER_MS);
++}
++
++static bool same_drop(const CosmicDrop *a, const CosmicDrop *b) {
++	return a->target == b->target && a->dir == b->dir &&
++		   a->zone.group == b->zone.group && a->zone.after == b->zone.after;
++}
++
++/* Shows where the window would land; now: whatever was shown is out of date. */
++static void drag_drop_update(bool now) {
++	Monitor *m = mm.mon;
++	CosmicDrop d;
++	if (!mm.active || !m)
++		return;
++	if (!drag_goes_on() || !cosmic_drop_at(m, mm.dragc, mm.dragx, mm.dragy, &d)) {
++		drop_clear();
++		sync(m, true);
++		label_update();
++		return;
++	}
++	if (mm.hasdrop && !now && same_drop(&d, &mm.drop)) {
++		mm.pending = false;
++		return;
++	}
++	if (mm.hasdrop && !now && d.zone.group) {
++		if (!mm.pending || !same_drop(&d, &mm.pend)) {
++			mm.pending = true;
++			mm.pend = d;
++			mm.pendt = now_ms();
++		}
++		if (now_ms() - mm.pendt < MM_DWELL_MS) {
++			arm_tick();
++			return;
++		}
++	}
++	drop_clear();
++	mm.drop = d;
++	mm.hasdrop = true;
++	mm.sim = cosmic_drop_preview(m, mm.dragc, &mm.drop);
++	sync(m, true);
++	mm.trail = MM_TRAIL;
++	arm_tick();
 +	label_update();
++}
++
++/* the zone on screen, for telling zones apart only: its nodes may be gone */
++const CosmicZone *move_mode_drop_zone(void) {
++	return mm.drag ? &mm.drop.zone : NULL;
 +}
 +
 +/* The dragged window's picture goes away: let go, or cancelled. The drop itself
@@ -5563,13 +5893,15 @@ index 00000000..deddd2ae
 +	if (!mm.drag || c != mm.dragc)
 +		return;
 +	label_drop();
-+	mm.hasdrop = false;
++	drop_clear();
 +	arm_tick();
 +}
 +
 +static void drag_end(void) {
-+	mm.drag = mm.hasdrop = false;
++	drop_clear();
++	mm.drag = false;
 +	mm.dragc = NULL;
++	mm.drop = (CosmicDrop){0};
 +	if (!mm.active)
 +		return;
 +	bool ok = layout_ok(mm.mon);
@@ -5584,16 +5916,22 @@ index 00000000..deddd2ae
 +	*out = mm.drop;
 +	return mm.active && mm.drag && mm.hasdrop;
 +}
++bool move_mode_shown_slot(Client *c, struct wlr_box *out) {
++	init();
++	MmCard *cd = mm.active ? find_card(c) : NULL;
++	if (cd)
++		*out = cd->to;
++	return cd != NULL;
++}
 +bool move_mode_drop_label(void) { return mm.label != NULL; }
 +
 +void move_mode_client_gone(Client *c) {
 +	init();
-+	if (mm.hasdrop && (mm.drop.target == c || mm.drop.tab == c))
-+		mm.hasdrop = false;
++	if (mm.drag) /* the next layout pass finds a new one */
++		drop_clear();
 +	if (mm.drag && mm.dragc == c) {
 +		label_drop();
 +		mm.dragc = NULL;
-+		mm.hasdrop = false;
 +		arm_tick();
 +	}
 +	MmCard *cd = find_card(c);

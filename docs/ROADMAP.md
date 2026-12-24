@@ -1,9 +1,9 @@
 # Roadmap and status
 
-Updated: 2026-12-23, at `0.19.19-7` (Mango 0.19.19). `0.19.19-6` was tried in a real
-session: dragging works mostly well, but a drop into tabs left Mango's drop highlight on
-the window underneath; `-7` fixes that (only tested headless). Mango version updates:
-`docs/UPDATE-STATUS.md`.
+Updated: 2026-12-23, at `0.19.19-8` (Mango 0.19.19). `0.19.19-6` was tried in a real
+session: dragging works well, apart from a leftover drop highlight that `-7` fixes. `-7`
+and `-8` (dropping beside a group and between its windows) have only been tested
+headless. Mango version updates: `docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real
@@ -38,6 +38,7 @@ display/pointer); **tests** = unit tests only; **unverified** = never run.
 | **Move mode feedback (`0.19.19-3`)**: starts after a first real move (arrow up, keys held 120 ms more, `cosmic_move_mode_delay`) or at once on the second; returns when the window leaves a tab group; tab bars shrink with their window; a selected group is one tile with one outline (also outside move mode); works for a selected tab group | headless + screenshots |
 | **Move mode (`0.19.19-4`)**: floating windows fade; fullscreen windows become tiles; settings (`cosmic_move_mode_*`) | headless + screenshots |
 | **Dragging with the mouse (`0.19.19-6`)**: move mode view, edge = split, middle = tabs, tab groups stay whole, other displays | headless (virtual mouse) + screenshots |
+| **Drop zones of groups (`0.19.19-8`)**: along a group's edge = beside the whole group, between two windows = joins the row | headless (virtual mouse) + screenshots |
 | `cosmic_scroller` on a real display | animations, pointer focus, multi-monitor, clipping still unchecked |
 
 ## Next

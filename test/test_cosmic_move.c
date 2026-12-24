@@ -98,6 +98,74 @@ static void dump(DwindleNode *nd, char *buf) {
 	strcat(buf, ")");
 }
 
+/* ---- mouse drops ---- */
+static DwindleNode *drop(DwindleNode *t, const CosmicZone *z, long id) {
+	DwindleNode *r =
+		dwindle_cosmic_zone_preview(t, z, (Client *)id, 0, 0, 1600, 1000, 8, 8);
+	dwindle_free_tree(t);
+	return r;
+}
+/* the zone at x,y as text: "E<dir> <group>", "B<after> <group>" or the window */
+static void expect_zone(DwindleNode *t, double x, double y,
+						const CosmicZone *hover, const char *want,
+						const char *shape) {
+	CosmicZone z;
+	char got[256] = "none", res[256] = "";
+	if (dwindle_cosmic_zone(t, x, y, hover, &z)) {
+		if (z.group && z.after >= 0)
+			sprintf(got, "B%d ", z.after);
+		else if (z.group)
+			sprintf(got, "E%c ", "LRUD"[z.dir]);
+		else
+			got[0] = 0;
+		dump(z.group ? z.group : z.leaf, got);
+	}
+	bool ok = strcmp(got, want) == 0;
+	if (ok && shape) {
+		DwindleNode *p =
+			dwindle_cosmic_zone_preview(t, &z, (Client *)9, 0, 0, 1600, 1000, 8, 8);
+		dump(p, res);
+		ok = strcmp(res, shape) == 0;
+		dwindle_free_tree(p);
+	}
+	total++;
+	fails += !ok;
+	printf("%s drop at %.0f,%.0f: %s -> %s (want %s -> %s)\n",
+		   ok ? "ok  " : "FAIL", x, y, got, res, want, shape ? shape : "");
+}
+static void drop_tests(void) {
+	/* R(1, C(2,3)) on 1600x1000 */
+	DwindleNode *t = L(1);
+	CosmicZone z = {.leaf = t, .after = -1, .dir = CD_RIGHT};
+	t = drop(t, &z, 2);
+	z = (CosmicZone){.leaf = t->second, .after = -1, .dir = CD_DOWN};
+	t = drop(t, &z, 3);
+	expect_zone(t, 5, 500, NULL, "EL R(1,C(2,3))", "R(9,1,C(2,3))");
+	expect_zone(t, 1595, 500, NULL, "ER R(1,C(2,3))", "R(1,C(2,3),9)");
+	expect_zone(t, 400, 5, NULL, "EU R(1,C(2,3))", "C(9,R(1,C(2,3)))");
+	expect_zone(t, -50, 2000, NULL, "EL R(1,C(2,3))", NULL);
+	expect_zone(t, 400, 2000, NULL, "ED R(1,C(2,3))", "C(R(1,C(2,3)),9)");
+	expect_zone(t, 800, 500, NULL, "B0 R(1,C(2,3))", "R(1,9,C(2,3))");
+	expect_zone(t, 830, 300, NULL, "EL C(2,3)", "R(1,R(9,C(2,3)))");
+	expect_zone(t, 1200, 500, NULL, "B0 C(2,3)", "R(1,C(2,9,3))");
+	expect_zone(t, 1200, 40, NULL, "EU C(2,3)", "R(1,C(9,2,3))");
+	expect_zone(t, 1200, 250, NULL, "2", NULL);
+	expect_zone(t, 400, 500, NULL, "1", NULL);
+	/* the strip shown now is wider; a stale one changes nothing */
+	expect_zone(t, 60, 500, NULL, "1", NULL);
+	CosmicZone h = {.group = t, .after = -1, .dir = CD_LEFT};
+	expect_zone(t, 60, 500, &h, "EL R(1,C(2,3))", NULL);
+	h.group = (DwindleNode *)8;
+	expect_zone(t, 60, 500, &h, "1", NULL);
+	dwindle_free_tree(t);
+	/* one window: no group, so no strips */
+	t = L(1);
+	t->slot_w = t->slot_h = 100;
+	expect_zone(t, 1, 50, NULL, "1", NULL);
+	dwindle_free_tree(t);
+	expect_zone(NULL, 1, 1, NULL, "none", NULL);
+}
+
 static bool is_stack(const Client *c) { return (long)c >= 100; }
 static const CosmicOps ops = {.is_stack = is_stack};
 
@@ -529,6 +597,8 @@ int main(void) {
 			  R(2, L(4), R(2, L(1), C(2, L(2), L(3)))), 1, CD_RIGHT, "2,3");
 	expect_pv("edge of the tree", R(2, L(1), L(2)), 2, CD_RIGHT, "-");
 	expect_pv("into a tab group", R(3, L(1), L(2), L(101)), 2, CD_RIGHT, "101");
+
+	drop_tests();
 
 	printf("\n%d/%d passed\n", total - fails, total);
 	return fails != 0;

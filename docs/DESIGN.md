@@ -307,12 +307,19 @@ selected (`Super+[`), which moves like a window. Options and hooks:
   (`drag_card_tree`); `move_mode_drag` shows the view around it after 5 px.
   `cosmic_drop_at` (dispatch/cosmic.c) is the only rule for where a drop lands; the
   preview, the drop and the plain drop area (move mode off) all ask it. Zones are
-  COSMIC's: the middle third is the tab group, otherwise the nearest edge splits the
-  slot in half. COSMIC's drops between the members of a group are not ported.
-  The target makes room (`shown_slot`), the free half lights up; over a tab zone the
-  target's tile lights up and the dragged window says "tab". Dropping on a tab puts the
-  window right behind that tab. A grab ends in many places, so the end is noticed by
-  polling (`drag_goes_on` in `on_tick`), not by hooks.
+  COSMIC's (`dwindle_cosmic_zone`): a strip of 32 px along each edge of a group belongs
+  to the whole group (outer groups first), one between two items is a new item there;
+  the rest is the window's: its middle third is the tab group, else the nearest edge
+  splits it. The strip shown now is 80 px, so it does not flicker. Unlike COSMIC the
+  gaps are not widened, and group zones show after 120 ms (`MM_DWELL_MS`), windows' at
+  once. A release always counts where the pointer is.
+  The preview is a dry run: `cosmic_drop_preview` does the real insertion on a copy of
+  the tree and all cards stand in its slots (`mm.sim`). Over a tab zone the target's tile
+  lights up and the dragged window says "tab"; on a tab the window goes right behind it.
+  Picking a window up shares its space among its group (`cosmic_drag_lift`).
+  `CosmicZone` holds tree nodes: a kept one is only good for comparing.
+  A grab ends in many places, so the end is noticed by polling (`drag_goes_on` in
+  `on_tick`), not by hooks.
 * **Settings**: `cosmic_move_mode_*`, all listed with their defaults in
   `packaging/mangowm-cosmic/cosmic.conf` (a test checks that list parses).
 * Mirror scale is **uniform** (`k = s * min(slot_w/win_w, slot_h/win_h)`, `s` = 0.92

@@ -30,7 +30,7 @@ check_all() {
 	mouse up; sleep 0.5
 	check "dropped on the empty display, tiled ($1)" "$(cl 2 | jq -c "[.is_floating,.x,.width]")" "[false,$((other + 8)),1264]"
 	[ "$1" = off ] || check "as previewed" "$(box 2)" "$(jq -c '{x,y,width,height}' <<<"$want")"
-	at 2 50 50; mouse down; at 1 10 50; sleep 0.3; want=$(drops); mouse up; sleep 0.5
+	at 2 50 50; mouse down; at 1 25 50; sleep 0.3; want=$(drops); mouse up; sleep 0.5
 	check "back beside 1, on its left ($1)" "$(cl 2 | jq -c "[.is_floating,.x,.width]")" "[false,$((x0 * 1280 + 8)),628]"
 	[ "$1" = off ] || check "as previewed" "$(box 2)" "$(jq -c '{x,y,width,height}' <<<"$want")"
 	at 2 50 50; mouse down; at 1 50 50; sleep 0.2; mouse up; sleep 0.5
