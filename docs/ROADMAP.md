@@ -1,8 +1,7 @@
 # Roadmap and status
 
-Updated: 2026-12-24, at `0.19.19-10` (Mango 0.19.19). `-9` (move mode and dragging in
-`cosmic_scroller`) was tried in a real session. `-10` (zoomed-out strip) has only been
-tested headless. Mango version updates: `docs/UPDATE-STATUS.md`.
+Updated: 2026-12-24, at `0.19.19-10` (Mango 0.19.19), which was checked in a real session,
+including between displays. Mango version updates: `docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real
@@ -39,8 +38,8 @@ display/pointer); **tests** = unit tests only; **unverified** = never run.
 | **Dragging with the mouse (`0.19.19-6`)**: move mode view, edge = split, middle = tabs, tab groups stay whole, other displays | headless (virtual mouse) + screenshots |
 | **Drop zones of groups (`0.19.19-8`)**: along a group's edge = beside the whole group, between two windows = joins the row | headless (virtual mouse) + screenshots |
 | **Move mode and dragging in `cosmic_scroller` (`0.19.19-9`)**: cropped to the display, drops make columns, resting at the side scrolls | headless (virtual mouse, two displays) + screenshots |
-| **Zoomed-out strip in move mode (`0.19.19-10`)**: until it fits, down to half size; separate settings for keyboard and mouse | headless + screenshots |
-| Dragging between displays, both layouts | headless only |
+| **Zoomed-out strip in move mode (`0.19.19-10`)**: until it fits, down to half size; separate settings for keyboard and mouse | checked in a real session |
+| Dragging between displays | checked in a real session |
 
 ## Next
 
