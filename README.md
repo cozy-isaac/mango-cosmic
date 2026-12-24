@@ -23,7 +23,9 @@ entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
 * **`cosmic_scroller`** (experimental, only tested headless): Mango's scrolling columns,
   where each column is a COSMIC tree.
 
-![A selected group in move mode, next to a tab group](docs/images/group-selected.png)
+| Normal view | A selected group, moved as one |
+|---|---|
+| ![Tiled windows with a tab group on the left](docs/images/desktop.png) | ![The same windows in move mode with a group selected](docs/images/group-selected.png) |
 
 ## Install (Arch)
 
