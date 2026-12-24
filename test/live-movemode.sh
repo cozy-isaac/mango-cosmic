@@ -113,4 +113,24 @@ step cosmic_select_child
 check "selection gone: no group tile" "$(mon | jq -c .move_mode_group)" null
 check "one accent (the window again)" "$(f move_mode_accents)" 1
 step cosmic_move_mode,off
+
+# ---- a selected tab group: outlined like any window on the move, tabs included
+step cosmic_toggle_stack
+[ "$(tabbed)" = true ] || step cosmic_toggle_stack
+check "a tab group" "$(tabbed)" true
+step cosmic_select_parent
+check "the tab group is selected" "$([ "$(f group_selection_level)" -ge 1 ] && echo yes)" yes
+step cosmic_move_mode,on
+check "no accent on its tile" "$(mon | jq -c "[.move_mode_group,.group_outline]")" "[null,null]"
+check "one accent" "$(f move_mode_accents)" 1
+# within the slot (the window plus its tab bar) on every side
+inside() {
+	local c; c=$("$mm" get focusing-client | jq -c '{x,y,width,height}')
+	mon | jq --argjson c "$c" '.move_mode_accent_box as $a | $a.x > $c.x and $a.x+$a.width < $c.x+$c.width and $a.y < $c.y+$c.height/4 and $a.y+$a.height < $c.y+$c.height'
+}
+check "it is around the shrunken window, within the tile" "$(inside)" true
+for d in left right up down; do step cosmic_move,$d; [ "$(f move_mode)" = true ] && check "still so after moving $d" "$(inside) $(f move_mode_accents)" "true 1"; done
+step cosmic_move_mode,off
+check "its normal outline is back" "$(mon | jq ".group_outline != null")" true
+check "still selected afterwards" "$([ "$(f group_selection_level)" -ge 1 ] && echo yes)" yes
 [ $fails = 0 ] && echo "ALL LIVE CHECKS PASSED" || { echo "$fails FAILED"; exit 1; }

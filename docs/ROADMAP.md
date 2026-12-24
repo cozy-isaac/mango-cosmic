@@ -1,8 +1,9 @@
 # Roadmap and status
 
-Updated: 2026-12-23, at `0.19.19-4` (Mango 0.19.19). `0.19.19-1` was checked in a real
-session; `-2` to `-4` (move mode feedback, quick-tap rule, floating fade, settings) have
-only been tested headless so far. Mango version updates: `docs/UPDATE-STATUS.md`.
+Updated: 2026-12-23, at `0.19.19-5` (Mango 0.19.19). `0.19.19-4` was tried in a real
+session: the quick-tap rule works well. `-5` fixes how a selected tab group looks in move
+mode (accent around the shrunken window, no gap under its tabs); only tested headless.
+Mango version updates: `docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real

@@ -288,7 +288,11 @@ selected (`Super+[`), which moves like a window. Options and hooks:
   itself disabled stops redrawing its text), and `card_bar_layout` copies them. Text
   comes from the bar's own `mango_text_buffer`: the scene drops `scene_buffer->buffer`
   once it is uploaded.
-* **Selected group**: one tile and one accent outline over the whole group (`mm.grp`), no
+* **Selected tab group** (one leaf, `mm.tabgrp`): treated as a normal window on the move,
+  accent around the shrunken bar and window. The selection outline on the slot is hidden
+  meanwhile (`move_mode_owns_outline`). The bar is drawn right on the window: the border
+  that separates them outside move mode would show as a gap.
+* **Selected group of several windows**: one tile and one accent outline over the whole group (`mm.grp`), no
   tile or accent per member and no preview outlines. Outside the mode too, the focused
   window's border goes neutral while a group is selected (`cosmic_selection_active` in
   `get_border_color`).
