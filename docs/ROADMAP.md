@@ -1,9 +1,8 @@
 # Roadmap and status
 
-Updated: 2026-12-23, at `0.19.19-8` (Mango 0.19.19). `0.19.19-6` was tried in a real
-session: dragging works well, apart from a leftover drop highlight that `-7` fixes. `-7`
-and `-8` (dropping beside a group and between its windows) have only been tested
-headless. Mango version updates: `docs/UPDATE-STATUS.md`.
+Updated: 2026-12-24, at `0.19.19-8` (Mango 0.19.19), which the maintainer runs in a real
+session: move mode and dragging with the mouse look good. Mango version updates:
+`docs/UPDATE-STATUS.md`.
 
 Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
 the real compositor code driven by `test/run-live.sh` (isolated, no real
