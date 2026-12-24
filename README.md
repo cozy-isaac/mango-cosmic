@@ -4,7 +4,7 @@ COSMIC-style tiling for [MangoWM](https://github.com/mangowm/mango), as a patch 
 an Arch package that installs **next to** the stock `mangowm`: you get a second login
 entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
 
-![Move mode: windows shrunk onto tiles, with the outline of a group you could join](docs/images/move-mode.png)
+![Moving a window with the keyboard, then dragging it to the screen edge, between two windows and into tabs](docs/images/demo.gif)
 
 > **Unofficial.** Not affiliated with MangoWM or System76. It is a personal project,
 > tested on one laptop plus headless tests. Please report bugs here, not to Mango.
