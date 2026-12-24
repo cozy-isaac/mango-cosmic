@@ -1,0 +1,47 @@
+# Maintainer: (you)
+# Patched Mango with a cosmic_dwindle layout (COSMIC-style directional moves).
+# Installs NEXT TO the stock mangowm: nothing it owns is replaced. It adds
+#   /usr/bin/mango-cosmic, /usr/bin/mango-cosmic-session and a second login
+#   entry "Mango (COSMIC)". mmsg, portals and the systemd target come from
+#   mangowm, so this package depends on the exact same version.
+pkgname=mangowm-cosmic
+_upstream=mango
+pkgver=0.19.19
+pkgrel=4
+pkgdesc='Mango compositor with COSMIC-style tiling (cosmic_dwindle layout), installed beside mangowm'
+arch=(x86_64)
+url='https://github.com/mangowm/mango'
+license=(GPL-3.0-only) # Mango is or-later; the logic ported from cosmic-comp is only
+depends=("mangowm=$pkgver")
+makedepends=(meson ninja pkgconf wayland-protocols wlroots0.20 scenefx cjson
+             libdisplay-info libliftoff pcre2 libxcb xcb-util-wm pango cairo
+             libinput libdrm glib2 libxkbcommon wayland seatd)
+source=("$_upstream-$pkgver.tar.gz::https://github.com/mangowm/mango/archive/refs/tags/$pkgver.tar.gz"
+        cosmic.patch
+        cosmic.conf
+        mango-cosmic.desktop
+        mango-cosmic-session)
+sha256sums=('88eca76a93cc7ebea79c636e3692bab98b65dc92c7d72ca7f6c0677d6c662bba'
+            '35be253a950da2377d7e2f5e276a354209289eb035061f22bb1c3bf7ff537cf7'
+            '96357c6fd11e0a9adc00da13cbed18e980165ef6263c93ae82ea5166d40f4d05'
+            '5cff5db556e508ab7f4e39350063a371e7ef554c1970a6f41f8f87deaf3088b6'
+            'ecdcfd625d46dc2d0da6f886cedbe71f8aff2f5182a3e05d99c277266085dc82')
+
+prepare() {
+  cd "$_upstream-$pkgver"
+  patch -Np1 -i ../cosmic.patch
+}
+
+build() {
+  meson setup build "$_upstream-$pkgver" --prefix=/usr --buildtype=plain
+  meson compile -C build
+}
+
+package() {
+  # Only our binary, renamed so it cannot collide with /usr/bin/mango.
+  install -Dm755 build/mango "$pkgdir/usr/bin/mango-cosmic"
+  install -Dm755 mango-cosmic-session "$pkgdir/usr/bin/mango-cosmic-session"
+  install -Dm644 mango-cosmic.desktop \
+    "$pkgdir/usr/share/wayland-sessions/mango-cosmic.desktop"
+  install -Dm644 cosmic.conf "$pkgdir/usr/share/mangowm-cosmic/cosmic.conf"
+}

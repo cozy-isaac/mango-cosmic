@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# mmsg for the HEADLESS test compositor only (see test/headless.sh). It drops the
+# environment it inherited, so it can never reach your real session, and it
+# refuses to run if the test compositor is not up.
+set -euo pipefail
+run=/run/user/$(id -u)/mct
+sock=$(ls "$run"/mango-*.sock 2>/dev/null | head -1 || true)
+[ -n "$sock" ] || { echo "test/mm: no headless compositor (run test/headless.sh start)" >&2; exit 1; }
+exec env -i PATH="$PATH" XDG_RUNTIME_DIR="$run" MANGO_INSTANCE_SIGNATURE="$sock" mmsg "$@"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Encoding=UTF-8
+Name=Mango (COSMIC)
+DesktopNames=mango;wlroots
+Comment=mango WM with COSMIC-style tiling
+Exec=mango-cosmic-session
+Icon=mango
+Type=Application

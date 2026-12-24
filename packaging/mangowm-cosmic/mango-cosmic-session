@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts the patched Mango with the cosmic_dwindle layout as default.
+# Your own ~/.config/mango/cosmic.conf wins if it exists; otherwise the shipped
+# one loads your normal ~/.config/mango/config.conf and then switches layout.
+user="${XDG_CONFIG_HOME:-$HOME/.config}/mango/cosmic.conf"
+if [ -f "$user" ]; then
+	cfg=$user
+else
+	cfg=/usr/share/mangowm-cosmic/cosmic.conf
+fi
+exec mango-cosmic -c "$cfg" "$@"

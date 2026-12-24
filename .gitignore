@@ -1,0 +1,6 @@
+# fetched or generated: see packaging/setup-src.sh
+/src/
+/build*/
+/packaging/out/
+*.pkg.tar.zst
+__pycache__/

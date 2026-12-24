@@ -1,0 +1,8 @@
+# COSMIC-style moves for the scroller layouts. Replace the four
+# "bind=SUPER+SHIFT,<arrow>,move_client,<dir>" lines in config.conf with these.
+# Other layouts fall back to move_client inside the script.
+# var=mdir is already defined in config.conf (~/.config/mango).
+bind=SUPER+SHIFT,Left,spawn,$mdir/scripts/move-dir.sh left
+bind=SUPER+SHIFT,Right,spawn,$mdir/scripts/move-dir.sh right
+bind=SUPER+SHIFT,Up,spawn,$mdir/scripts/move-dir.sh up
+bind=SUPER+SHIFT,Down,spawn,$mdir/scripts/move-dir.sh down
