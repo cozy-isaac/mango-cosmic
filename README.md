@@ -25,8 +25,8 @@ entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
   Drop between two windows to join their row, or along the edge of a group (or of the
   display) to go beside all of it.
 * **`cosmic_scroller`**: Mango's scrolling columns, where each column is a COSMIC tree.
-  Move mode and dragging work here too. Hold a dragged window at the side of the screen to
-  scroll to the columns out of sight.
+  Move mode and dragging work here too, zoomed out so that you see more of the strip. Hold a
+  dragged window at the side of the screen to get to columns still out of sight.
 
 | Normal view | A selected group, moved as one |
 |---|---|

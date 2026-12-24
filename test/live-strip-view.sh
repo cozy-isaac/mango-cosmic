@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Move mode and mouse dragging in cosmic_scroller, on two displays: the preview is
 # where every window lands, off-screen columns can be reached, and nothing of the
-# strip is drawn on the other display (headless).
+# strip is drawn on the other display (headless). Zoom off, see live-strip-zoom.sh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 mm=$here/test/mm
 conf=$(mktemp "${TMPDIR:-/tmp}/mmstrip.XXXXXX.conf"); tmp=$(mktemp -d)
 cp "$here/test/headless.conf" "$conf"
-printf 'mousebind=NONE,btn_left,moveresize,curmove\ncosmic_move_mode_delay=0\n' >>"$conf"
+printf 'mousebind=NONE,btn_left,moveresize,curmove\ncosmic_move_mode_delay=0\ncosmic_move_mode_strip_zoom_keyboard=1\ncosmic_move_mode_strip_zoom_mouse=1\n' >>"$conf"
 trap '"$here/test/headless.sh" stop; rm -rf "$conf" "$tmp"' EXIT
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok    $1: $2"; else echo "FAIL  $1: got '$2' want '$3'"; fails=$((fails+1)); fi; }

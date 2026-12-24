@@ -169,12 +169,13 @@ static void drop_tests(void) {
 }
 
 /* ---- mouse drops on a strip ---- */
+static double strip_px = 1;
 static void expect_strip(DwindleNode *t, double x, double y, bool literal,
 						 const CosmicZone *hover, const char *want,
 						 const char *shape) {
 	CosmicZone z;
 	char got[256] = "none", res[256] = "";
-	if (dwindle_cosmic_strip_zone(t, x, y, hover, literal, &z)) {
+	if (dwindle_cosmic_strip_zone(t, x, y, strip_px, hover, literal, &z)) {
 		if (z.strip)
 			sprintf(got, "S%d%s", z.after, z.last ? " last" : "");
 		else if (z.group) {
@@ -235,6 +236,11 @@ static void strip_drop_tests(void) {
 	CosmicZone h = {.strip = true, .group = t, .after = 0};
 	expect_strip(t, 575, 500, false, NULL, "1", NULL);
 	expect_strip(t, 575, 500, false, &h, "S0", NULL);
+	/* zoomed out to half, a strip is as thick on screen */
+	strip_px = 2;
+	expect_strip(t, 580, 500, false, NULL, "S0", NULL);
+	strip_px = 1;
+	expect_strip(t, 580, 500, false, NULL, "1", NULL);
 	/* the side of a lone column, and stacking onto it */
 	CosmicZone z = {.strip = true, .leaf = d, .after = -1, .dir = CD_LEFT, .prop = 0.7f};
 	DwindleNode *p = dwindle_cosmic_zone_tree(t, &z, (Client *)9);

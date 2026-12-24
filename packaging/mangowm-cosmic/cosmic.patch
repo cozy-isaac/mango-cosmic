@@ -1,8 +1,8 @@
 diff --git a/include/mango/config/parse.h b/include/mango/config/parse.h
-index 98f95d29..c7fedcca 100644
+index 98f95d29..44750c96 100644
 --- a/include/mango/config/parse.h
 +++ b/include/mango/config/parse.h
-@@ -447,6 +447,22 @@ typedef struct {
+@@ -447,6 +447,26 @@ typedef struct {
  	int32_t dwindle_smart_split;
  	int32_t dwindle_drop_simple_split;
  	int32_t dwindle_manual_split;
@@ -16,6 +16,10 @@ index 98f95d29..c7fedcca 100644
 +	int32_t cosmic_move_mode_linger; /* ms it stays after the keys are up */
 +	uint32_t cosmic_move_mode_mods;	 /* keys that hold it */
 +	float cosmic_move_mode_scale;	 /* size of the shrunken windows */
++	/* cosmic_scroller: a strip that does not fit is zoomed out, at most to this
++	 * size; 1 = never. With the keyboard, and while dragging. */
++	float cosmic_move_mode_strip_zoom_keyboard;
++	float cosmic_move_mode_strip_zoom_mouse;
 +	float cosmic_move_mode_float_opacity; /* of floating windows meanwhile */
 +	/* RGBA, alpha not premultiplied; accent alpha < 0 = focus_color */
 +	float cosmic_move_mode_tile_color[4];
@@ -26,7 +30,7 @@ index 98f95d29..c7fedcca 100644
  
  	int32_t hotarea_size;
 diff --git a/include/mango/dispatch/bind.h b/include/mango/dispatch/bind.h
-index 9366193c..0f91d7f4 100644
+index 9366193c..403a8c63 100644
 --- a/include/mango/dispatch/bind.h
 +++ b/include/mango/dispatch/bind.h
 @@ -1,6 +1,8 @@
@@ -38,7 +42,7 @@ index 9366193c..0f91d7f4 100644
  #include "mango/common/types.h"
  #include <stdbool.h>
  #include <stdint.h>
-@@ -128,6 +130,44 @@ int32_t sleep_monitor(const Arg *arg);
+@@ -128,6 +130,46 @@ int32_t sleep_monitor(const Arg *arg);
  int32_t wakeup_monitor(const Arg *arg);
  int32_t sleep_toggle_monitor(const Arg *arg);
  int32_t scroller_stack(const Arg *arg);
@@ -76,6 +80,8 @@ index 9366193c..0f91d7f4 100644
 +void cosmic_drop_place(Client *c, const CosmicDrop *d);
 +/* Takes a window out of the layout to be dragged: its group shares the space. */
 +void cosmic_drag_lift(Client *c);
++/* width of the column it was, as a proportion; 0: the default */
++float cosmic_drag_prop(const Client *c);
 +void cosmic_selection_destroy(Monitor *m);
 +void client_group_join_after(Client *need_join_client,
 +							 Client *need_replace_client);
@@ -96,10 +102,10 @@ index 296ddcf9..c374e1b9 100644
  #endif
 diff --git a/include/mango/layout/cosmic_scroller.h b/include/mango/layout/cosmic_scroller.h
 new file mode 100644
-index 00000000..9c234708
+index 00000000..1ec43f06
 --- /dev/null
 +++ b/include/mango/layout/cosmic_scroller.h
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,36 @@
 +#ifndef __COSMIC_SCROLLER_H__
 +#define __COSMIC_SCROLLER_H__
 +
@@ -115,6 +121,10 @@ index 00000000..9c234708
 +void cosmic_scroller(Monitor *m);
 +/* The same for a copy of the tree, with the focus on `focus`: no window moves. */
 +void cosmic_scroller_measure(Monitor *m, DwindleNode *root, Client *focus);
++/* Left edge and width of the laid out strip; false: it has no columns. */
++bool cosmic_scroller_extent(DwindleNode *root, int32_t *x, int32_t *w);
++/* Width of the strip with one more column of that proportion (0: default). */
++int32_t cosmic_scroller_width_with(Monitor *m, DwindleNode *root, float prop);
 +/* While dragging: scrolls the next column that sticks out on that side (-1 left,
 + * 1 right) into view and stays there until reveal_end. False: there is none. */
 +bool cosmic_scroller_reveal_next(Monitor *m, int32_t side);
@@ -175,10 +185,10 @@ index df47734d..bbbcc004 100644
  // Counts nodes in the same direction (N_old).
 diff --git a/include/mango/layout/dwindle_cosmic.h b/include/mango/layout/dwindle_cosmic.h
 new file mode 100644
-index 00000000..d0702714
+index 00000000..0afa2514
 --- /dev/null
 +++ b/include/mango/layout/dwindle_cosmic.h
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,177 @@
 +#ifndef __DWINDLE_COSMIC_H__
 +#define __DWINDLE_COSMIC_H__
 +
@@ -262,8 +272,9 @@ index 00000000..d0702714
 +bool dwindle_cosmic_zone(DwindleNode *root, double x, double y,
 +						 const CosmicZone *hover, CosmicZone *out);
 +/* The same for the strip of cosmic_scroller. literal: the sides of a column of
-+ * several windows belong to the column, as in an ordinary row. */
-+bool dwindle_cosmic_strip_zone(DwindleNode *root, double x, double y,
++ * several windows belong to the column, as in an ordinary row. px: layout pixels
++ * per pixel on screen (zoomed out: > 1). */
++bool dwindle_cosmic_strip_zone(DwindleNode *root, double x, double y, double px,
 +							   const CosmicZone *hover, bool literal,
 +							   CosmicZone *out);
 +/* Puts new_leaf there: a group's edge along its direction and a place between
@@ -556,10 +567,10 @@ index a4111f61..af373ccc 100644
  bool is_overcircle_mode(const Monitor *m);
 diff --git a/include/mango/manage/move_mode.h b/include/mango/manage/move_mode.h
 new file mode 100644
-index 00000000..d758ea25
+index 00000000..272d39c2
 --- /dev/null
 +++ b/include/mango/manage/move_mode.h
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,47 @@
 +#ifndef MANGO_MOVE_MODE_H
 +#define MANGO_MOVE_MODE_H
 +/* COSMIC-style "move mode": from the first move until the move modifiers are
@@ -585,6 +596,12 @@ index 00000000..d758ea25
 +bool move_mode_drop_label(void);
 +bool move_mode_shown_slot(Client *c, struct wlr_box *out); /* tests */
 +const CosmicZone *move_mode_drop_zone(void);
++/* The view of a strip may be zoomed out: turns a point on screen into the place in
++ * the layout that is shown there. Returns layout pixels per pixel on screen. */
++double move_mode_unzoom(const Monitor *m, double *x, double *y);
++double move_mode_zoom(void);
++/* where a part of the layout is on screen for the pointer (tests) */
++struct wlr_box move_mode_on_screen(struct wlr_box b);
 +bool move_mode_active(void);
 +int move_mode_tile_count(void);
 +Monitor *move_mode_monitor(void);
@@ -719,10 +736,10 @@ index 568f1da8..7ffdb059 100644
  		func = exchange_stack_client;
  		(*arg).i = parse_circle_direction(arg_value);
 diff --git a/src/config/option_defs.c b/src/config/option_defs.c
-index 3750252f..bf6f04f2 100644
+index 3750252f..d9ed0b5d 100644
 --- a/src/config/option_defs.c
 +++ b/src/config/option_defs.c
-@@ -612,6 +612,46 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
+@@ -612,6 +612,50 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
  		config->dwindle_drop_simple_split = atoi(value);
  	} else if (strcmp(key, "dwindle_manual_split") == 0) {
  		config->dwindle_manual_split = atoi(value);
@@ -736,6 +753,10 @@ index 3750252f..bf6f04f2 100644
 +		config->cosmic_move_mode_linger = atoi(value);
 +	} else if (strcmp(key, "cosmic_move_mode_scale") == 0) {
 +		config->cosmic_move_mode_scale = atof(value);
++	} else if (strcmp(key, "cosmic_move_mode_strip_zoom_keyboard") == 0) {
++		config->cosmic_move_mode_strip_zoom_keyboard = atof(value);
++	} else if (strcmp(key, "cosmic_move_mode_strip_zoom_mouse") == 0) {
++		config->cosmic_move_mode_strip_zoom_mouse = atof(value);
 +	} else if (strcmp(key, "cosmic_move_mode_float_opacity") == 0) {
 +		config->cosmic_move_mode_float_opacity = atof(value);
 +	} else if (strcmp(key, "cosmic_move_mode_mods") == 0) {
@@ -769,7 +790,7 @@ index 3750252f..bf6f04f2 100644
  	} else if (strcmp(key, "dwindle_split_ratio") == 0) {
  		config->dwindle_split_ratio = atof(value);
  	} else if (strcmp(key, "hotarea_size") == 0) {
-@@ -2585,6 +2625,17 @@ void set_value_default() {
+@@ -2585,6 +2629,19 @@ void set_value_default() {
  	config.dwindle_smart_split = 0;
  	config.dwindle_drop_simple_split = 1;
  	config.dwindle_manual_split = 0;
@@ -780,6 +801,8 @@ index 3750252f..bf6f04f2 100644
 +	config.cosmic_move_mode_mods = WLR_MODIFIER_LOGO | WLR_MODIFIER_SHIFT;
 +	config.cosmic_move_mode_scale = 0.92f;
 +	config.cosmic_move_mode_float_opacity = 0.25f;
++	config.cosmic_move_mode_strip_zoom_keyboard = 0.5f;
++	config.cosmic_move_mode_strip_zoom_mouse = 0.5f;
 +	convert_hex_to_rgba(config.cosmic_move_mode_tile_color, 0xd3c6aa24);
 +	convert_hex_to_rgba(config.cosmic_move_mode_active_tile_color, 0xd3c6aa4d);
 +	convert_hex_to_rgba(config.cosmic_move_mode_outline_color, 0xd3c6aad9);
@@ -787,7 +810,7 @@ index 3750252f..bf6f04f2 100644
  	config.dwindle_split_ratio = 0.5f;
  
  	config.log_level = WLR_ERROR;
-@@ -2963,6 +3014,18 @@ void override_config(void) {
+@@ -2963,6 +3020,22 @@ void override_config(void) {
  	config.dwindle_drop_simple_split =
  		CLAMP_INT(config.dwindle_drop_simple_split, 0, 1);
  	config.dwindle_manual_split = CLAMP_INT(config.dwindle_manual_split, 0, 1);
@@ -801,6 +824,10 @@ index 3750252f..bf6f04f2 100644
 +		CLAMP_INT(config.cosmic_move_mode_linger, 1, 2000);
 +	config.cosmic_move_mode_scale =
 +		CLAMP_FLOAT(config.cosmic_move_mode_scale, 0.5f, 1.0f);
++	config.cosmic_move_mode_strip_zoom_keyboard =
++		CLAMP_FLOAT(config.cosmic_move_mode_strip_zoom_keyboard, 0.2f, 1.0f);
++	config.cosmic_move_mode_strip_zoom_mouse =
++		CLAMP_FLOAT(config.cosmic_move_mode_strip_zoom_mouse, 0.2f, 1.0f);
 +	config.cosmic_move_mode_float_opacity =
 +		CLAMP_FLOAT(config.cosmic_move_mode_float_opacity, 0.0f, 1.0f);
  	config.dwindle_split_ratio =
@@ -1049,10 +1076,10 @@ index 66042b18..51f55ba9 100644
  	DwindleNode *root = c->mon->pertag->dwindle_root[tag];
 diff --git a/src/dispatch/cosmic.c b/src/dispatch/cosmic.c
 new file mode 100644
-index 00000000..c8699478
+index 00000000..8806b2b4
 --- /dev/null
 +++ b/src/dispatch/cosmic.c
-@@ -0,0 +1,954 @@
+@@ -0,0 +1,959 @@
 +/* cosmic_move,<dir>: COSMIC-style directional move for cosmic_dwindle and
 + * cosmic_scroller. Tree logic lives in layout/dwindle_cosmic.c; this file only
 + * connects it to clients, tab groups and monitors. Other layouts, including
@@ -1833,6 +1860,10 @@ index 00000000..c8699478
 +static const Client *lift_client;
 +static float lift_prop;
 +
++float cosmic_drag_prop(const Client *c) {
++	return c && c == lift_client ? lift_prop : 0;
++}
++
 +static struct wlr_box drop_area(Monitor *m, bool alone, int32_t *gh,
 +								int32_t *gv) {
 +	bool on = server.enable_gaps && !(alone && config.smartgaps);
@@ -1876,7 +1907,8 @@ index 00000000..c8699478
 +		return false;
 +	bool strip = lid == COSMIC_SCROLLER;
 +	bool literal = config.cosmic_scroller_literal != 0;
-+	float prop = dragged && dragged == lift_client ? lift_prop : 0;
++	float prop = cosmic_drag_prop(dragged);
++	double px = move_mode_unzoom(m, &x, &y);
 +	DwindleNode *leaf = NULL, *root = m->pertag->dwindle_root[tag];
 +	double dist = 0;
 +	drop_nearest(root, dragged, x, y, &leaf, &dist);
@@ -1897,7 +1929,7 @@ index 00000000..c8699478
 +					.h = leaf->slot_h};
 +	if (move_mode_active() && !dwindle_find_leaf(root, (Client *)dragged)) {
 +		CosmicZone g;
-+		if (strip ? dwindle_cosmic_strip_zone(root, x, y, move_mode_drop_zone(),
++		if (strip ? dwindle_cosmic_strip_zone(root, x, y, px, move_mode_drop_zone(),
 +											  literal, &g)
 +				  : dwindle_cosmic_zone(root, x, y, move_mode_drop_zone(), &g))
 +			z = g;
@@ -2107,7 +2139,7 @@ index a316da63..79c8bd20 100644
  			pointer_focus(c, surface, sx, sy, time);
  		}
 diff --git a/src/ipc/ipc.c b/src/ipc/ipc.c
-index 593f31e0..4463afa1 100644
+index 593f31e0..eb7f9ad9 100644
 --- a/src/ipc/ipc.c
 +++ b/src/ipc/ipc.c
 @@ -1,3 +1,5 @@
@@ -2145,7 +2177,7 @@ index 593f31e0..4463afa1 100644
  	cJSON_AddBoolToObject(obj, "is_group_focus",
  						  client_is_group_member(c) && c->is_group_focus);
  	cJSON_AddBoolToObject(obj, "is_visible", c->mon && VISIBLEON(c, c->mon));
-@@ -611,6 +621,27 @@ cJSON *build_client_json(Client *c) {
+@@ -611,6 +621,35 @@ cJSON *build_client_json(Client *c) {
  	cJSON_AddNumberToObject(obj, "height", c->geom.height);
  	cJSON_AddNumberToObject(obj, "scroller_proportion",
  							(double)c->scroller_proportion);
@@ -2167,13 +2199,21 @@ index 593f31e0..4463afa1 100644
 +			cJSON_AddNumberToObject(o, "width", ms.width);
 +			cJSON_AddNumberToObject(o, "height", ms.height);
 +		}
++		if (move_mode_active() && c->mon == move_mode_monitor()) {
++			struct wlr_box b = move_mode_on_screen(c->geom);
++			cJSON *o = cJSON_AddObjectToObject(obj, "move_mode_screen");
++			cJSON_AddNumberToObject(o, "x", b.x);
++			cJSON_AddNumberToObject(o, "y", b.y);
++			cJSON_AddNumberToObject(o, "width", b.width);
++			cJSON_AddNumberToObject(o, "height", b.height);
++		}
 +		cJSON_AddBoolToObject(obj, "drop_area",
 +							  c->droparea && c->droparea->node.enabled);
 +	}
  	return obj;
  }
  
-@@ -675,6 +706,70 @@ cJSON *build_monitor_json(Monitor *m) {
+@@ -675,6 +714,72 @@ cJSON *build_monitor_json(Monitor *m) {
  	cJSON_AddItemToObject(resp, "tags", build_tags_json(m));
  	cJSON_AddItemToObject(resp, "active_tags", monitor_active_tags(m));
  	cJSON_AddItemToObject(resp, "active_client", monitor_active_client(m));
@@ -2183,6 +2223,8 @@ index 593f31e0..4463afa1 100644
 +	cJSON_AddNumberToObject(resp, "move_mode_tiles",
 +							move_mode_monitor() == m ? move_mode_tile_count() : 0);
 +	bool mmhere = move_mode_monitor() == m;
++	cJSON_AddNumberToObject(resp, "move_mode_zoom",
++							mmhere ? move_mode_zoom() : 1);
 +	cJSON_AddNumberToObject(resp, "move_mode_accents",
 +							mmhere ? move_mode_accent_count() : 0);
 +	cJSON_AddNumberToObject(resp, "move_mode_tabs",
@@ -2291,10 +2333,10 @@ index 12172625..a47d90c6 100644
  	}
 diff --git a/src/layout/cosmic_scroller.c b/src/layout/cosmic_scroller.c
 new file mode 100644
-index 00000000..b4c5ba30
+index 00000000..99289e56
 --- /dev/null
 +++ b/src/layout/cosmic_scroller.c
-@@ -0,0 +1,414 @@
+@@ -0,0 +1,451 @@
 +/* cosmic_scroller: scrolling strip of COSMIC trees.
 + *
 + * Positioning mirrors Mango's scroller() (focus-follow, centering, overspread);
@@ -2517,6 +2559,43 @@ index 00000000..b4c5ba30
 +	}
 +
 +	free(items);
++}
++
++/* ---- the strip as a whole ------------------------------------------------ */
++
++static DwindleNode **strip_items(DwindleNode *root, int32_t *n) {
++	Client *c;
++	int32_t cap = 2;
++	wl_list_for_each(c, &server.clients, link) cap++;
++	DwindleNode **items = calloc(cap, sizeof(*items));
++	*n = items ? dwindle_cosmic_strip_items(root, items, cap) : 0;
++	return items;
++}
++
++bool cosmic_scroller_extent(DwindleNode *root, int32_t *x, int32_t *w) {
++	int32_t n;
++	DwindleNode **items = strip_items(root, &n);
++	bool ok = n > 0 && item_laid_out(items[0]) && item_laid_out(items[n - 1]);
++	if (ok) {
++		*x = items[0]->container_x;
++		*w = items[n - 1]->container_x + items[n - 1]->container_w - *x;
++	}
++	free(items);
++	return ok;
++}
++
++int32_t cosmic_scroller_width_with(Monitor *m, DwindleNode *root, float prop) {
++	uint32_t tag = get_mon_curtag(m);
++	int32_t gap = server.enable_gaps ? m->gappih : 0, n;
++	int32_t max_w = m->w.width - 2 * config.scroller_structs - gap;
++	DwindleNode **items = strip_items(root, &n);
++	int32_t w = (int32_t)(max_w * (prop > 0
++									   ? prop
++									   : m->pertag->scroller_default_proportion[tag]));
++	for (int32_t i = 0; i < n; i++)
++		w += gap + (int32_t)(max_w * item_prop(m, tag, items[i]));
++	free(items);
++	return w;
 +}
 +
 +/* ---- scrolling while a window is dragged --------------------------------- */
@@ -2967,10 +3046,10 @@ index 26c034ab..96694544 100644
  void cleanup_monitor_dwindle(Monitor *m) {
 diff --git a/src/layout/dwindle_cosmic.c b/src/layout/dwindle_cosmic.c
 new file mode 100644
-index 00000000..6614f825
+index 00000000..2f4e721a
 --- /dev/null
 +++ b/src/layout/dwindle_cosmic.c
-@@ -0,0 +1,1209 @@
+@@ -0,0 +1,1214 @@
 +#include "mango/layout/dwindle_cosmic.h"
 +#include "mango/layout/tab_shape.h"
 +#include <math.h>
@@ -3920,15 +3999,16 @@ index 00000000..6614f825
 +					   : (ZBox){n->slot_x, n->slot_y, n->slot_w, n->slot_h};
 +}
 +
-+/* never so thick that nothing is left of a small window */
-+static int32_t strip(int32_t size, bool hover) {
-+	int32_t want = hover ? ZONE_STRIP_HOVER : ZONE_STRIP;
++/* never so thick that nothing is left of a small window; px: layout pixels per
++ * pixel on screen, more than 1 in a zoomed-out view */
++static int32_t strip(int32_t size, bool hover, double px) {
++	int32_t want = (int32_t)((hover ? ZONE_STRIP_HOVER : ZONE_STRIP) * px);
 +	int32_t most = size / (hover ? 4 : 8);
 +	return want < most ? want : most;
 +}
 +
-+bool dwindle_cosmic_zone(DwindleNode *root, double x, double y,
-+						 const CosmicZone *hover, CosmicZone *out) {
++static bool zone_in(DwindleNode *root, double x, double y, double px,
++					const CosmicZone *hover, CosmicZone *out) {
 +	memset(out, 0, sizeof(*out));
 +	out->after = -1;
 +	if (!root)
@@ -3946,7 +4026,7 @@ index 00000000..6614f825
 +		for (int i = 0; i < 4; i++) {
 +			CosmicDir d = dirs[i];
 +			int32_t t = strip(dir_axis_h(d) ? r.w : r.h,
-+							  here && hover->after < 0 && hover->dir == d);
++							  here && hover->after < 0 && hover->dir == d, px);
 +			if (d == CD_LEFT	? x < r.x + t
 +				: d == CD_UP	? y < r.y + t
 +				: d == CD_RIGHT ? x >= r.x + r.w - t
@@ -3956,7 +4036,7 @@ index 00000000..6614f825
 +				return true;
 +			}
 +		}
-+		int32_t tx = strip(r.w, false), ty = strip(r.h, false);
++		int32_t tx = strip(r.w, false, px), ty = strip(r.h, false, px);
 +		r = (ZBox){r.x + tx, r.y + ty, r.w - 2 * tx, r.h - 2 * ty};
 +
 +		Block b;
@@ -3969,7 +4049,7 @@ index 00000000..6614f825
 +			double end = b.h ? p.x + p.w : p.y + p.h;
 +			double mid = (end + (b.h ? q.x : q.y)) / 2;
 +			int32_t ps = b.h ? p.w : p.h, qs = b.h ? q.w : q.h;
-+			int32_t t = strip(ps < qs ? ps : qs, here && hover->after == i);
++			int32_t t = strip(ps < qs ? ps : qs, here && hover->after == i, px);
 +			if (fabs(pos - mid) < t / 2.0) {
 +				out->group = n;
 +				out->after = i;
@@ -4001,7 +4081,12 @@ index 00000000..6614f825
 +	return true;
 +}
 +
-+bool dwindle_cosmic_strip_zone(DwindleNode *root, double x, double y,
++bool dwindle_cosmic_zone(DwindleNode *root, double x, double y,
++						 const CosmicZone *hover, CosmicZone *out) {
++	return zone_in(root, x, y, 1, hover, out);
++}
++
++bool dwindle_cosmic_strip_zone(DwindleNode *root, double x, double y, double px,
 +							   const CosmicZone *hover, bool literal,
 +							   CosmicZone *out) {
 +	memset(out, 0, sizeof(*out));
@@ -4023,7 +4108,7 @@ index 00000000..6614f825
 +		if (i + 1 < n)
 +			q = node_box(row ? b.items[i + 1] : root);
 +		int32_t s = i < 0 ? q.w : i + 1 == n ? p.w : p.w < q.w ? p.w : q.w;
-+		double t = strip(s, here && hover->after == i);
++		double t = strip(s, here && hover->after == i, px);
 +		double lo = i < 0 ? -INFINITY : p.x + p.w - t;
 +		double hi = i + 1 == n ? INFINITY : q.x + t;
 +		if (i >= 0 && i + 1 < n) {
@@ -4043,8 +4128,7 @@ index 00000000..6614f825
 +	DwindleNode *item = row && at >= 0 ? b.items[at] : root;
 +	blk_free(&b);
 +	if (!found) {
-+		if (!dwindle_cosmic_zone(item, x, y, hover && hover->strip ? NULL : hover,
-+								 out))
++		if (!zone_in(item, x, y, px, hover && hover->strip ? NULL : hover, out))
 +			return false;
 +		/* the sides of a whole column are new columns, too */
 +		if (literal || out->group != item || out->after >= 0 ||
@@ -4921,10 +5005,10 @@ index 1c15b2b9..60fe545e 100644
  	cleanup_monitor_tab(m);
 diff --git a/src/manage/move_mode.c b/src/manage/move_mode.c
 new file mode 100644
-index 00000000..aa9f65cb
+index 00000000..ffca7627
 --- /dev/null
 +++ b/src/manage/move_mode.c
-@@ -0,0 +1,1386 @@
+@@ -0,0 +1,1600 @@
 +#include "mango/manage/move_mode.h"
 +#include "mango/animation/client.h"
 +#include "mango/common/scene_node.h"
@@ -4937,6 +5021,7 @@ index 00000000..aa9f65cb
 +#include "mango/layout/dwindle_cosmic.h"
 +#include "mango/layout/layout.h"
 +#include "mango/manage/client.h"
++#include "mango/manage/drag_drop.h"
 +#include "mango/manage/monitor.h"
 +#include <math.h>
 +#include <scenefx/types/wlr_scene.h>
@@ -5005,6 +5090,13 @@ index 00000000..aa9f65cb
 +	int ntabs;
 +};
 +
++/* How the layout is drawn. Cards and tiles live in strip coordinates: x counts from
++ * the left end of the strip, so that scrolling it (which every move does) moves
++ * nothing there. Screen x = x * z + pan; without zoom pan = off, the real place. */
++typedef struct {
++	float z, pan, off;
++} MmView;
++
 +static struct {
 +	bool active, inited;
 +	bool want;	/* the modifiers are held */
@@ -5040,6 +5132,14 @@ index 00000000..aa9f65cb
 +	int64_t pendt;
 +	int edge; /* -1, 1: resting at the left, right side of a strip */
 +	int64_t edget; /* scroll then */
++	int base;	   /* strip x of the left end */
++	int org, simorg; /* where it is on the display: now, after the drop */
++	MmView v, vfrom, vto;
++	int64_t vt0, vdur;
++	float hz, hpan; /* the view that the pointer aims at, without the preview */
++	bool panned;	/* hpan is set, for this drag */
++	struct wlr_box card; /* the dragged window's picture unzoomed: size, grip */
++	float vcy;		/* zooms towards this height */
 +	struct wlr_scene_rect *dtile, *dedge[4]; /* the slot it would get */
 +	MangoJumpLabel *label;					 /* "tab", on the dragged window */
 +	int ncards, trail;
@@ -5083,6 +5183,31 @@ index 00000000..aa9f65cb
 +			   : config.cosmic_move_mode_accent_color;
 +}
 +
++/* strip coordinates -> screen, faded in with the mode; *k: the zoom */
++static Rectf view(Rectf b, float *k) {
++	float e = ease_out(mm.p), z = 1.0f + (mm.v.z - 1.0f) * e;
++	float cy = mm.vcy * (1.0f - z);
++	if (k)
++		*k = z;
++	return (Rectf){b.x * z + mm.v.off + (mm.v.pan - mm.v.off) * e, b.y * z + cy,
++				   b.w * z, b.h * z};
++}
++static struct wlr_box view_box(struct wlr_box b) {
++	Rectf r = view((Rectf){b.x, b.y, b.width, b.height}, NULL);
++	int x = (int)lroundf(r.x), y = (int)lroundf(r.y);
++	return (struct wlr_box){x, y, (int)lroundf(r.x + r.w) - x,
++							(int)lroundf(r.y + r.h) - y};
++}
++/* layout -> strip coordinates; org: mm.org, or mm.simorg for the preview */
++static struct wlr_box canon(struct wlr_box b, int org) {
++	b.x += mm.base - org;
++	return b;
++}
++static struct wlr_box uncanon(struct wlr_box b, int org) {
++	b.x += org - mm.base;
++	return b;
++}
++
 +/* shows the part of b that is on the display */
 +static void put_rect(struct wlr_scene_rect *r, struct wlr_box b, bool on) {
 +	struct wlr_box v;
@@ -5113,8 +5238,9 @@ index 00000000..aa9f65cb
 +static struct wlr_box shown_slot(Client *c) {
 +	DwindleNode *l = mm.hasdrop && mm.sim ? dwindle_find_leaf(mm.sim, c) : NULL;
 +	if (l)
-+		return (struct wlr_box){l->slot_x, l->slot_y, l->slot_w, l->slot_h};
-+	return slot_of(c, c->geom);
++		return canon((struct wlr_box){l->slot_x, l->slot_y, l->slot_w, l->slot_h},
++					 mm.simorg);
++	return canon(slot_of(c, c->geom), mm.org);
 +}
 +static void drop_clear(void) {
 +	mm.hasdrop = mm.pending = false;
@@ -5144,6 +5270,9 @@ index 00000000..aa9f65cb
 +static bool drag_scroll(void);
 +static void drag_end(void);
 +static void drag_drop_update(bool now);
++static void view_update(Monitor *m);
++static void drag_card_zoom(void);
++static void label_update(void);
 +
 +/* the button is still down (the grab ends in many places, so ask) */
 +static bool drag_goes_on(void) {
@@ -5317,9 +5446,11 @@ index 00000000..aa9f65cb
 +	float e = ease_out(mm.p);
 +	float s = 1.0f - (1.0f - config.cosmic_move_mode_scale) * e;
 +	int bw = (int)c->bw;
++	float zoom;
++	Rectf at = view(cd->cur, &zoom);
 +
 +	/* the tile is the slot itself: it snaps, the window glides into it */
-+	put_rect(cd->tile, cd->to, !cd->in_group);
++	put_rect(cd->tile, view_box(cd->to), !cd->in_group);
 +	set_color(cd->tile,
 +			  cd->active || drop_joins(c)
 +						 ? config.cosmic_move_mode_active_tile_color
@@ -5348,12 +5479,13 @@ index 00000000..aa9f65cb
 +	/* One uniform scale, so a window is never stretched. It is fitted to the
 +	 * slot it will land in, so the preview follows the layout: a window whose
 +	 * app has not resized yet shows letterboxed, then fills the slot. */
++	s *= zoom;
 +	float k = s * fminf(cw / gw, ch / gh);
 +	int mw = (int)lroundf(gw * k), mh = (int)lroundf(gh * k);
-+	int ox = (int)lroundf(cd->cur.x + (cd->cur.w - gw * k) / 2);
++	int ox = (int)lroundf(at.x + (at.w - gw * k) / 2);
 +	/* the tab bar and the window are one piece, centred together: the bar sits
 +	 * right on the window (the border between them is not drawn here) */
-+	float top = cd->cur.y + (cd->cur.h - gh * k - bh * s) / 2;
++	float top = at.y + (at.h - gh * k - bh * s) / 2;
 +	int oy = (int)lroundf(top + bh * s);
 +	wlr_scene_node_set_position(&cd->tree->node, ox, oy);
 +	int barh = (int)lroundf(bh * s);
@@ -5550,7 +5682,7 @@ index 00000000..aa9f65cb
 +	if (!c->animation.running || from.width <= 0 || from.height <= 0 ||
 +		(!is_strip_layout(m) && !wlr_box_intersection(&seen, &from, &m->m)))
 +		from = c->geom;
-+	from = slot_of(c, from);
++	from = canon(slot_of(c, from), mm.org);
 +	cd->to = from;
 +	cd->cur = (Rectf){from.x, from.y, from.width, from.height};
 +	card_target(cd, shown_slot(c), true);
@@ -5608,7 +5740,8 @@ index 00000000..aa9f65cb
 +			}
 +			if (!any)
 +				continue;
-+			struct wlr_box b = {x0, y0, x1 - x0, y1 - y0};
++			struct wlr_box b =
++				canon((struct wlr_box){x0, y0, x1 - x0, y1 - y0}, mm.org);
 +			bool dup = false;
 +			for (int i = 0; i < nb; i++)
 +				if (!memcmp(&boxes[i], &b, sizeof(b)))
@@ -5635,7 +5768,7 @@ index 00000000..aa9f65cb
 +static void outlines_layout(void) {
 +	float e = ease_out(mm.p);
 +	for (int i = 0; i < mm.nol; i++) {
-+		struct wlr_box b = mm.olbox[i];
++		struct wlr_box b = view_box(mm.olbox[i]);
 +		int w = MM_OUTLINE_W;
 +		struct wlr_box r[4] = {{b.x, b.y, b.width, w},
 +							   {b.x, b.y + b.height - w, b.width, w},
@@ -5671,10 +5804,10 @@ index 00000000..aa9f65cb
 +				wlr_scene_rect_create(mm.outlines, 1, 1, (float[4]){0});
 +	}
 +	float e = ease_out(mm.p);
-+	struct wlr_box r[4];
-+	box_edges(mm.grpbox, config.borderpx > MM_EDGE ? config.borderpx : MM_EDGE,
++	struct wlr_box r[4], b = view_box(mm.grpbox);
++	box_edges(b, config.borderpx > MM_EDGE ? config.borderpx : MM_EDGE,
 +			  r);
-+	put_rect(mm.gtile, mm.grpbox, mm.grp);
++	put_rect(mm.gtile, b, mm.grp);
 +	set_color(mm.gtile, config.cosmic_move_mode_active_tile_color, e);
 +	for (int i = 0; i < 4; i++) {
 +		put_rect(mm.gedge[i], r[i], mm.grp);
@@ -5697,7 +5830,7 @@ index 00000000..aa9f65cb
 +				wlr_scene_rect_create(mm.outlines, 1, 1, (float[4]){0});
 +	}
 +	float e = ease_out(mm.p);
-+	struct wlr_box b = mm.drop.box, r[4];
++	struct wlr_box b = view_box(canon(mm.drop.box, mm.simorg)), r[4];
 +	box_edges(b, MM_OUTLINE_W, r);
 +	put_rect(mm.dtile, b, on);
 +	set_color(mm.dtile, config.cosmic_move_mode_active_tile_color, e);
@@ -5722,6 +5855,142 @@ index 00000000..aa9f65cb
 +	}
 +}
 +
++static float clampf(float x, float lo, float hi) {
++	return x < lo ? lo : x > hi ? hi : x;
++}
++
++/* Where the strip is and how it is shown. A strip that does not fit is zoomed out,
++ * down to the set limit; if even that is too wide, the moving window stays in view,
++ * and a drag starts zoomed around the pointer. */
++static void view_update(Monitor *m) {
++	DwindleNode *root = m->pertag->dwindle_root[get_mon_curtag(m)];
++	bool strip = is_strip_layout(m), snap = mm.ncards == 0;
++	int x = 0, w = 0, sx = 0, sw = 0;
++	if (strip)
++		cosmic_scroller_extent(root, &x, &w);
++	mm.org = x;
++	mm.simorg =
++		strip && mm.sim && cosmic_scroller_extent(mm.sim, &sx, &sw) ? sx : x;
++	if (snap)
++		mm.base = x;
++	mm.vcy = m->w.y + m->w.height / 2.0f;
++	float off = mm.org - mm.base;
++	MmView to = {1, mm.simorg - mm.base, off};
++
++	bool leaving = !mm.drag && !(mm.want && mm.armed);
++	float least = mm.drag ? config.cosmic_move_mode_strip_zoom_mouse
++						  : config.cosmic_move_mode_strip_zoom_keyboard;
++	float margin = server.enable_gaps ? m->gappoh : 0;
++	float left = m->w.x + margin, room = m->w.width - 2 * margin;
++	/* leave room for the window in hand, wherever it goes */
++	float total = !strip	? 0
++				  : mm.drag ? cosmic_scroller_width_with(
++								  m, root, cosmic_drag_prop(mm.dragc))
++							: w;
++	mm.hz = 1;
++	if (leaving && !snap) { /* what is on screen fades to the real layout */
++		if (mm.vto.z < 1.0f) {
++			to.z = mm.vto.z;
++			to.pan = mm.vto.pan;
++		}
++	} else if (strip && w > 0 && least < 1.0f && total > room) {
++		float z = to.z = clampf(room / total, least, 1.0f);
++		float hi = left - mm.base * z, lo = hi + room - total * z;
++		if (lo >= hi - 1.0f) {
++			to.pan = (lo + hi) / 2;
++			mm.panned = false;
++		} else if (mm.drag) {
++			if (!mm.panned)
++				mm.hpan = mm.dragx - (mm.dragx - off) * z;
++			to.pan = clampf(mm.hpan, lo, hi);
++			mm.panned = true;
++		} else {
++			struct wlr_box b = mm.grp	? mm.grpbox
++							   : m->sel ? m->sel->geom
++										: (struct wlr_box){0};
++			float mid = canon(b, mm.org).x + b.width / 2.0f;
++			to.pan = clampf(left + room / 2 - mid * z, lo, hi);
++		}
++		mm.hz = z;
++		mm.hpan = to.pan;
++		if (mm.drag && mm.hasdrop && mm.sim) { /* the lit slot in full */
++			struct wlr_box b = canon(mm.drop.box, mm.simorg);
++			float a = b.x * z + to.pan, e = a + b.width * z;
++			if (e > left + room)
++				to.pan -= e - (left + room);
++			else if (a < left)
++				to.pan += left - a;
++		}
++	}
++	if (snap || !config.animations || config.animation_duration_move <= 0) {
++		mm.v = mm.vto = to;
++		mm.v.off = to.off;
++		mm.vdur = 0;
++		return;
++	}
++	if (memcmp(&to, &mm.vto, sizeof(to)) == 0)
++		return;
++	mm.vfrom = mm.v;
++	mm.vto = to;
++	mm.vt0 = now_ms();
++	mm.vdur = config.animation_duration_move;
++	arm_tick();
++}
++
++/* moves the view along; true while it is under way */
++static bool view_step(int64_t now) {
++	if (mm.vdur <= 0)
++		return false;
++	float u = (float)(now - mm.vt0) / mm.vdur;
++	if (u >= 1.0f) {
++		mm.v = mm.vto;
++		mm.vdur = 0;
++		return false;
++	}
++	float e = ease_out(u);
++	mm.v.z = mm.vfrom.z + (mm.vto.z - mm.vfrom.z) * e;
++	mm.v.pan = mm.vfrom.pan + (mm.vto.pan - mm.vfrom.pan) * e;
++	mm.v.off = mm.vfrom.off + (mm.vto.off - mm.vfrom.off) * e;
++	return true;
++}
++
++/* The dragged window shrinks with the strip, or it would hide what it is held
++ * over. The grip stays under the pointer. */
++static void drag_card_zoom(void) {
++	Client *c = mm.dragc;
++	if (!mm.drag || !c || !client_drag_card_active(c) || mm.card.width <= 0)
++		return;
++	float k = mm.active ? 1.0f + (mm.v.z - 1.0f) * ease_out(mm.p) : 1.0f;
++	int gx = (int)lroundf(mm.card.x * k), gy = (int)lroundf(mm.card.y * k);
++	struct wlr_box b = {(int)lround(mm.dragx) - gx, (int)lround(mm.dragy) - gy,
++						(int)lroundf(mm.card.width * k),
++						(int)lroundf(mm.card.height * k)};
++	if (b.width == c->drag_card_geom.width &&
++		b.height == c->drag_card_geom.height)
++		return;
++	server.grab_offset_x = gx;
++	server.grab_offset_y = gy;
++	client_drag_card_update(c, &b);
++}
++
++double move_mode_unzoom(const Monitor *m, double *x, double *y) {
++	if (!mm.active || !mm.drag || mm.mon != m || mm.hz >= 1.0f || mm.hz <= 0)
++		return 1;
++	*x = (*x - mm.hpan) / mm.hz + mm.org - mm.base;
++	*y = mm.vcy + (*y - mm.vcy) / mm.hz;
++	return 1.0 / mm.hz;
++}
++double move_mode_zoom(void) { return mm.active ? mm.vto.z : 1; }
++struct wlr_box move_mode_on_screen(struct wlr_box b) {
++	if (mm.hz >= 1.0f || mm.hz <= 0)
++		return b;
++	b = canon(b, mm.org);
++	return (struct wlr_box){(int)lroundf(b.x * mm.hz + mm.hpan),
++							(int)lroundf(mm.vcy + (b.y - mm.vcy) * mm.hz),
++							(int)lroundf(b.width * mm.hz),
++							(int)lroundf(b.height * mm.hz)};
++}
++
 +/* bring the cards in line with the layout: reuse, retarget, add, drop */
 +static void sync(Monitor *m, bool animate) {
 +	init();
@@ -5740,6 +6009,8 @@ index 00000000..aa9f65cb
 +	mm.tabgrp = mm.grp && cosmic_selection_is_tabs(m);
 +	if (mm.tabgrp)
 +		mm.grp = false;
++	view_update(m);
++	mm.grpbox = canon(mm.grpbox, mm.org);
 +	MmCard *cd, *t;
 +	/* drop cards whose window no longer qualifies */
 +	wl_list_for_each_safe(cd, t, &mm.cards, link) {
@@ -5823,6 +6094,7 @@ index 00000000..aa9f65cb
 +	mm.mon = NULL;
 +	mm.p = mm.pfrom = mm.pto = 0;
 +	floats_fade();
++	drag_card_zoom();
 +	mm.tabgrp = false;
 +	cosmic_selection_refresh(m); /* its own outline is back */
 +}
@@ -5852,6 +6124,8 @@ index 00000000..aa9f65cb
 +			more = true;
 +		}
 +	}
++	if (view_step(now))
++		more = true;
 +	MmCard *cd;
 +	wl_list_for_each(cd, &mm.cards, link) {
 +		card_target(cd, shown_slot(cd->c), true);
@@ -5875,6 +6149,8 @@ index 00000000..aa9f65cb
 +	drop_layout();
 +	outlines_layout();
 +	floats_fade();
++	drag_card_zoom();
++	label_update();
 +	if (mm.active && mm.p == 0 && mm.pto == 0) {
 +		finish_leave();
 +		return 0;
@@ -5895,6 +6171,17 @@ index 00000000..aa9f65cb
 +	return l && (l->id == COSMIC_DWINDLE || l->id == COSMIC_SCROLLER);
 +}
 +
++/* Zoomed out, the view slides instead of the strip. False: it is at the end. */
++static bool drag_pan(int side) {
++	float was = mm.hpan;
++	mm.hpan -= side * mm.mon->w.width / 2.0f;
++	view_update(mm.mon); /* keeps it within the strip */
++	if (fabsf(mm.hpan - was) < 1.0f)
++		return false;
++	drag_drop_update(true);
++	return true;
++}
++
 +/* A dragged window resting at the side of the display brings in the columns that
 + * are out of sight there. True while there may be more to do. */
 +static bool drag_scroll(void) {
@@ -5911,7 +6198,8 @@ index 00000000..aa9f65cb
 +	if (!side || mm.edget < 0)
 +		return false;
 +	if (now_ms() >= mm.edget)
-+		mm.edget = cosmic_scroller_reveal_next(m, side)
++		mm.edget = (mm.hz < 1.0f ? drag_pan(side)
++								 : cosmic_scroller_reveal_next(m, side))
 +					   ? now_ms() + MM_SCROLL_NEXT_MS
 +					   : -1; /* the end, until the pointer leaves the side */
 +	return mm.edget >= 0;
@@ -6082,7 +6370,7 @@ index 00000000..aa9f65cb
 +/* "tab" at the top of the dragged window, while it is over a tab zone */
 +static void label_update(void) {
 +	Client *c = mm.dragc;
-+	bool on = mm.active && mm.hasdrop && mm.drop.target &&
++	bool on = c && mm.active && mm.hasdrop && mm.drop.target &&
 +			  mm.drop.dir == UNDIR && c->drag_card_tree;
 +	if (!on) {
 +		label_drop();
@@ -6116,6 +6404,12 @@ index 00000000..aa9f65cb
 +			return;
 +	}
 +	ensure_timers();
++	if (!mm.drag) {
++		mm.panned = false;
++		mm.card = c->drag_card_geom;
++		mm.card.x = server.grab_offset_x;
++		mm.card.y = server.grab_offset_y;
++	}
 +	mm.drag = true;
 +	mm.dragc = c;
 +	mm.dragx = x;
@@ -6135,6 +6429,8 @@ index 00000000..aa9f65cb
 +	}
 +	mm.active = true;
 +	mm.mon = m;
++	if (enter)
++		mm.panned = false;
 +	drag_drop_update(enter);
 +	if (drag_scroll())
 +		arm_tick();
@@ -6155,6 +6451,8 @@ index 00000000..aa9f65cb
 +	CosmicDrop d;
 +	if (!mm.active || !m)
 +		return;
++	if (now)
++		view_update(m); /* the pointer goes by it */
 +	if (!drag_goes_on() || !cosmic_drop_at(m, mm.dragc, mm.dragx, mm.dragy, &d)) {
 +		drop_clear();
 +		sync(m, true);
@@ -6226,7 +6524,7 @@ index 00000000..aa9f65cb
 +	init();
 +	MmCard *cd = mm.active ? find_card(c) : NULL;
 +	if (cd)
-+		*out = cd->to;
++		*out = uncanon(cd->to, mm.hasdrop && mm.sim ? mm.simorg : mm.org);
 +	return cd != NULL;
 +}
 +bool move_mode_drop_label(void) { return mm.label != NULL; }
@@ -6251,13 +6549,13 @@ index 00000000..aa9f65cb
 +bool move_mode_outline(int i, struct wlr_box *out) {
 +	if (!mm.active || i < 0 || i >= mm.nol)
 +		return false;
-+	*out = mm.olbox[i];
++	*out = uncanon(mm.olbox[i], mm.org);
 +	return true;
 +}
 +bool move_mode_group(struct wlr_box *out) {
 +	if (!mm.active || !mm.grp)
 +		return false;
-+	*out = mm.grpbox;
++	*out = uncanon(mm.grpbox, mm.org);
 +	return true;
 +}
 +int move_mode_accent_count(void) {

@@ -8,7 +8,7 @@ rc=0
 for t in "live-scroller.sh" "live-literal.sh" "live-arrival.sh cosmic_dwindle" "live-arrival.sh cosmic_scroller" \
          "live-tabs.sh cosmic_dwindle" "live-tabs.sh cosmic_scroller" \
          "live-select.sh cosmic_dwindle" "live-select.sh cosmic_scroller" \
-         "live-movemode.sh" "live-movemode-frames.sh" "live-movemode-extra.sh" "live-drag.sh" "live-drag-monitors.sh" "live-strip-view.sh" "live-select-monitor.sh cosmic_dwindle" "live-select-monitor.sh cosmic_scroller" \
+         "live-movemode.sh" "live-movemode-frames.sh" "live-movemode-extra.sh" "live-drag.sh" "live-drag-monitors.sh" "live-strip-view.sh" "live-strip-zoom.sh" "live-select-monitor.sh cosmic_dwindle" "live-select-monitor.sh cosmic_scroller" \
          "live-shape.sh cosmic_dwindle" "live-shape.sh cosmic_scroller"; do
 	echo "=== $t"
 	# shellcheck disable=SC2086

@@ -408,5 +408,22 @@ Same view, with three differences:
 A dragged window that rests within 32 px of the side of the display for 350 ms scrolls in the next
 column that sticks out there, then one every 700 ms (`drag_scroll`,
 `cosmic_scroller_reveal_next`). The strip then stays on that column (`reveal`) until the drop.
-Tests: `live-strip-view.sh`, `expect_strip` in `test_cosmic_move.c`.
+Tests: `live-strip-view.sh` (zoom off), `expect_strip` in `test_cosmic_move.c`.
+
+**Zoom.** A strip wider than the display is drawn smaller until it fits, at most down to
+`cosmic_move_mode_strip_zoom_keyboard` / `_mouse` (0.5; 1 = off). Only the drawing changes:
+
+* Cards and tiles live in *strip coordinates*, counted from the left end of the strip
+  (`canon`, `uncanon`), so the scrolling that every move causes moves nothing in the view.
+  `MmView` maps them to the screen, and `view()` fades it in with the mode. `view_update`
+  picks the target.
+* Too wide even at the limit: the keyboard view centres the moving window; a drag starts zoomed
+  around the pointer, and resting at the side slides the view (`drag_pan`), not the strip.
+* While dragging, the width includes the window in hand, so the zoom does not change
+  with the zones. The dragged picture shrinks along (`drag_card_zoom`).
+* `cosmic_drop_at` turns the pointer back into layout coordinates (`move_mode_unzoom`), by the
+  view *without* the preview, so the preview cannot move the zones. Zone strips are as
+  thick on screen as ever (`px`).
+
+Tests: `live-strip-zoom.sh`.
 

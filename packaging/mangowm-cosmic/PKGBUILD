@@ -7,7 +7,7 @@
 pkgname=mangowm-cosmic
 _upstream=mango
 pkgver=0.19.19
-pkgrel=9
+pkgrel=10
 pkgdesc='Mango compositor with COSMIC-style tiling (cosmic_dwindle layout), installed beside mangowm'
 arch=(x86_64)
 url='https://github.com/mangowm/mango'
@@ -22,8 +22,8 @@ source=("$_upstream-$pkgver.tar.gz::https://github.com/mangowm/mango/archive/ref
         mango-cosmic.desktop
         mango-cosmic-session)
 sha256sums=('88eca76a93cc7ebea79c636e3692bab98b65dc92c7d72ca7f6c0677d6c662bba'
-            '99bd816edd06b877ff1c9df8f4659344bf963126685df7e749ee9282db7341ef'
-            '51f1381da1762418f6bdff66e2db7353ba0dccffa8af13dc89ee649f68b9c085'
+            '3ea15a592f861306f2527091d620c5a56346c5f94fe662f30b0964f42a25732c'
+            '9dcbefc0abc005739fe89192960f9d67e5ecca4d7a9f071686370a1de64345a6'
             '5cff5db556e508ab7f4e39350063a371e7ef554c1970a6f41f8f87deaf3088b6'
             'ecdcfd625d46dc2d0da6f886cedbe71f8aff2f5182a3e05d99c277266085dc82')
 
