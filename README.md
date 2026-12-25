@@ -29,7 +29,19 @@ entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
   Move mode and dragging work here too, zoomed out so that you see more of the strip. Hold a
   dragged window at the side of the screen to get to columns still out of sight.
 
+**Tabs that remember their layout.** Select a group, turn it into tabs, move windows in and
+out, and ungroup it again:
+
+![Selecting three windows, turning them into tabs, moving a fourth window in and out, and ungrouping them into the same layout as before](docs/images/tabs.gif)
+
+**The scrolling layout, `cosmic_scroller`:**
+
 ![The scrolling layout: scrolling through columns, moving one with the strip zoomed out, dragging a window between two columns and stacking it under another](docs/images/scroller.gif)
+
+**Its columns can hold more than a plain stack.** Any arrangement works inside one, and you
+can move a window, a group or the whole column:
+
+![Stacking three windows in a column, putting two of them side by side, then moving the pair and the whole column](docs/images/columns.gif)
 
 | Normal view | A selected group, moved as one |
 |---|---|
@@ -98,7 +110,7 @@ test/run-tests.sh                 # unit tests under ASan/UBSan, ~seconds
 ninja -C build-layout             # compile the patched Mango locally (installs nothing)
 test/run-live.sh                  # real compositor code, headless and isolated, real windows (~7 min)
 test/run-nested.sh                # run it as a window inside your session, ALT as modifier
-scripts/record-demo.sh scroller   # record a README GIF again (or: dwindle)
+scripts/record-demo.sh tabs       # record a README GIF again (or: dwindle, scroller, columns)
 packaging/refresh-patch.sh        # after editing src/mango: regenerate cosmic.patch + checksum
 packaging/update.sh --check       # does the patch still apply to the newest upstream? tests pass?
 packaging/update.sh               # move to the newest upstream release (see docs/UPDATING.md)

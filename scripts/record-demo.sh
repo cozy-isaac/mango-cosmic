@@ -2,10 +2,10 @@
 # Records the GIFs in the README: a scripted demo with real programs, in the headless
 # test compositor. Nothing of your own desktop, home folder or config is in the picture.
 #
-#   scripts/record-demo.sh dwindle|scroller [out.gif]
+#   scripts/record-demo.sh dwindle|tabs|scroller|columns [out.gif]
 #
-# Default output: docs/images/demo.gif or docs/images/scroller.gif. The two can run at the
-# same time. Also makes a contact sheet (path printed): look at it before publishing.
+# Default output: docs/images/<scene>.gif (dwindle: demo.gif). Two can run at the same time.
+# Also makes a contact sheet (path printed): look at it before publishing.
 # To change a demo, edit its scene at the end. Captions must not name keys: people bind
 # their own. No quotes, colons or commas in captions (ffmpeg).
 #
@@ -17,8 +17,9 @@ set -euo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd)
 scene=${1:-}
 case $scene in
-dwindle) out=${2:-$R/docs/images/demo.gif} ;;
-scroller) out=${2:-$R/docs/images/scroller.gif} ;;
+dwindle) layout=cosmic_dwindle out=${2:-$R/docs/images/demo.gif} ;;
+tabs) layout=cosmic_dwindle out=${2:-$R/docs/images/tabs.gif} ;;
+scroller | columns) layout=cosmic_scroller out=${2:-$R/docs/images/$scene.gif} ;;
 *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
 font=/usr/share/fonts/TTF/CaskaydiaCoveNerdFont-Regular.ttf
@@ -82,7 +83,7 @@ esac
 A
 chmod +x "$d/app.sh"
 c=$d/demo.conf
-sed "/^animations=/d; s/layout_name:cosmic_scroller/layout_name:cosmic_$scene/" "$d/test/headless.conf" >"$c"
+sed "/^animations=/d; s/layout_name:cosmic_scroller/layout_name:$layout/" "$d/test/headless.conf" >"$c"
 cat >>"$c" <<'C'
 monitor_rule=name:HEADLESS-1,width:1920,height:1080,refresh:60,x:0,y:0,scale:1
 mousebind=NONE,btn_left,moveresize,curmove
@@ -119,6 +120,8 @@ animation_curve_tag=0.46,1.0,0.29,1
 animation_curve_close=0.08,0.92,0,1
 animation_curve_focus=0.46,1.0,0.29,1
 C
+# tabs are the point of this one: make their names readable at GIF size
+[ $scene != tabs ] || sed -i 's/^group_bar_height=.*/group_bar_height=38/; s/Nerd Font 9$/Nerd Font 15/' "$c"
 "$MANGO_BIN" -p -c "$c"
 
 # ---- what a scene is written with
@@ -175,6 +178,31 @@ scroller_scene() {
 	cap "Or onto the top or bottom of a window to stack them"
 	at dwindle_cosmic.c 50 40; pick; at README.md 50 88; drop; sleep 0.7
 }
+tabs_windows() { app code; app files; app docs; app term; }
+tabs_scene() {
+	cap "Select a group of windows"
+	sleep 1; key cosmic_select_parent; sleep 0.3; key cosmic_select_parent; sleep 0.6
+	cap "Turn the group into tabs"
+	key cosmic_toggle_stack; sleep 0.6; key focusdir,left; key focusdir,left; sleep 0.3
+	cap "Move another window into the tabs"
+	key focusdir,left; key cosmic_move,right; sleep 0.9
+	cap "And back out again"
+	key cosmic_move,left; sleep 0.9
+	cap "Ungroup the tabs and their layout comes back"
+	key focusdir,right; key cosmic_toggle_stack; sleep 1.6
+}
+columns_windows() { app code; app files; app docs; app term; }
+columns_scene() {
+	cap "Stack three windows in one column"
+	sleep 1; key cosmic_move,down; key focusdir,left; key cosmic_move,right; sleep 0.5
+	cap "Put two of them side by side inside the column"
+	key focusdir,down; key cosmic_move,up; key cosmic_move,right; sleep 0.8
+	cap "Select the pair and move it as one"
+	key cosmic_select_parent; sleep 0.3; key cosmic_move,up; sleep 0.8
+	cap "Or select the whole column and move it along the strip"
+	key cosmic_select_parent; sleep 0.3; key cosmic_move,left; key cosmic_move_mode,on; sleep 0.3
+	key cosmic_move,right; key cosmic_move,left; key cosmic_move_mode,off; sleep 1
+}
 
 "$d/test/headless.sh" start "$c" >/dev/null
 "$mm" dispatch "spawn,swaybg -m fill -i $d/wall.png" >/dev/null; sleep 1
@@ -183,6 +211,7 @@ for _ in $(seq 60); do [ -e "$H/.tests-done" ] && break; sleep 0.5; done
 coproc M { python3 "$d/test/clients/mouse.py" "$run/wayland-0" 1920 1080 smooth; }
 mouse move 1500 700
 record "${scene}_scene"
+"$mm" get all-clients | jq -r '.clients[]|"\(.title): \(.x),\(.y) \(.width)x\(.height)"'   # where it all ended up
 "$d/test/headless.sh" stop
 
 # ---- captions under the picture, then the GIF
