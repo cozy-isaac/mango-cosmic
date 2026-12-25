@@ -1,80 +1,64 @@
 # Roadmap and status
 
-Updated: 2026-12-24, at `0.19.19-10` (Mango 0.19.19), which was checked in a real session,
-including between displays. Mango version updates: `docs/UPDATE-STATUS.md`.
+Updated: 2026-12-24, at `0.19.19-10` (Mango 0.19.19), which the maintainer uses with two
+displays. Mango version updates: `docs/UPDATE-STATUS.md`.
 
-Legend: **live (maintainer)** = the maintainer ran it in a real session; **live (headless)** =
-the real compositor code driven by `test/run-live.sh` (isolated, no real
-display/pointer); **tests** = unit tests only; **unverified** = never run.
+**Real session** = the maintainer used it on a real desktop. **Headless** = the real
+compositor code, driven by `test/run-live.sh` without a real display or mouse. Everything
+below also passes the headless tests, except the stock-Mango script.
 
 ## Done
 
-| Item | State |
+| Item | Checked in a real session |
 |---|---|
-| Scroller move script for *stock* Mango (`scripts/move-dir.sh`), approximate | live (maintainer) |
-| `cosmic_dwindle` layout, COSMIC move through the ordinary `move_client` bind | live (maintainer): "almost perfectly" |
-| Tab-stack moves (reorder, move out at the end/Up/Down, join a stack) | live (maintainer, `-2`) + live (headless) in both layouts |
-| Window crossing to another display joins the top-level group at the edge | live (headless) in both layouts. **The `-3` fix was incomplete** (see DESIGN.md); fixed in `-4` |
-| Group boundaries in `dwindle_remove` / insert helpers (`group_start`) | tests |
-| **`cosmic_scroller` layout**: strip of COSMIC trees, scrolling/centering, new column beside focus, COSMIC moves with list-like strip rules, tab stacks, width presets, `resizewin`/mouse resize, config flag `cosmic_scroller_literal` | live (maintainer: keyboard moves, also between displays) |
-| Packaging beside stock (`mango-cosmic`, own login entry, own config) | verified (builds, parses real config, no file overlap, live suite passes against the packaged binary) |
-| `update.sh`, `refresh-patch.sh`, `--check`, `--rebuild` | verified against real tags and a scratch full flow |
-| Headless live test harness (`test/headless.sh`, `test/mm`, `test/live-*.sh`) | in use |
-| Docs | this folder |
-
-## Built, awaiting the maintainer's live check (all headless-tested)
-
-| Feature | Notes |
-|---|---|
-| `focusdir` steps through tabs of a focused stack | `cosmic_focus_stack_tab` |
-| `Super+T` `cosmic_toggle_stack` (one-window stacks), `R(T(a),b)` tab-out fix | `Client.group_solo`; maintainer confirmed `Super+T` live |
-| New windows open as a tab right of the focused tab; drops land after the target tab | `cosmic_autojoin_new_client`, `client_group_join_after` |
-| Group selection: `Super+[` parent, `Super+]` child, outline, whole-group moves, move to another display | no closing a selected group (out of scope) |
-| Remembered tab shape: `Super+T` on a selected group merges it, adjacency-based tab moves, untab restores, sizes reset per group (own axis only) | DESIGN.md "Remembered shape"; `-14` |
-| Fix: a moved group nests instead of melting into a same-direction neighbour | `-15` |
-| **Move mode, first version (`-22`)**: hold Super+Shift (150 ms delay, 150 ms linger): the active display's windows shrink onto translucent tiles, animated; windows glide into the new layout on each move (live preview); accent on the active window, brighter active tile; off inside a tab group; `cosmic_dwindle` only; off switch `cosmic_move_mode_enable=0`. Owner: "working well". See DESIGN.md "Move mode" | live (maintainer, `-21`/`-22`) + headless |
-| **Move mode feedback (`0.19.19-3`)**: starts after a first real move (arrow up, keys held 120 ms more, `cosmic_move_mode_delay`) or at once on the second; returns when the window leaves a tab group; tab bars shrink with their window; a selected group is one tile with one outline (also outside move mode); works for a selected tab group | headless + screenshots |
-| **Move mode (`0.19.19-4`)**: floating windows fade; fullscreen windows become tiles; settings (`cosmic_move_mode_*`) | headless + screenshots |
-| **Dragging with the mouse (`0.19.19-6`)**: move mode view, edge = split, middle = tabs, tab groups stay whole, other displays | headless (virtual mouse) + screenshots |
-| **Drop zones of groups (`0.19.19-8`)**: along a group's edge = beside the whole group, between two windows = joins the row | headless (virtual mouse) + screenshots |
-| **Move mode and dragging in `cosmic_scroller` (`0.19.19-9`)**: cropped to the display, drops make columns, resting at the side scrolls | headless (virtual mouse, two displays) + screenshots |
-| **Zoomed-out strip in move mode (`0.19.19-10`)**: until it fits, down to half size; separate settings for keyboard and mouse | checked in a real session |
-| Dragging between displays | checked in a real session |
+| `cosmic_dwindle`: COSMIC moves through the ordinary `move_client` bind | yes |
+| `cosmic_scroller`: a strip of COSMIC trees, list-like moves between columns, width presets, resizing (`cosmic_scroller_literal` for plain COSMIC rules) | yes |
+| Moves to another display join the top-level group at the near edge | yes |
+| Tab groups: `cosmic_toggle_stack`, moving tabs in and out, `focusdir` through tabs, new windows open as tabs | yes |
+| Group selection: `Super+[` / `Super+]`, moving a whole group, merging it into tabs that remember their layout | yes, though not every case |
+| Move mode, keyboard: starts after a first real move, group outlines, tab groups move as one | yes |
+| Dragging with the mouse: split, tabs, between windows, beside a whole group, between displays | yes |
+| Move mode and dragging in `cosmic_scroller`, with the strip zoomed out | yes |
+| Move mode: floating windows fade, fullscreen windows become tiles | not specifically |
+| Settings for all of move mode (`cosmic_move_mode_*`) | defaults only |
+| Package beside stock Mango, with its own login entry and config | yes |
+| Update tools: `update.sh`, `refresh-patch.sh`, `setup-src.sh` | used for the 0.19.19 update; `setup-src.sh` from a fresh clone |
+| `scripts/move-dir.sh`: approximate COSMIC moves for *stock* Mango's scroller | yes |
 
 ## Next
 
-1. **Group-aware moves for floating/fullscreen/maximized windows**: the maintainer has not
-   hit this gap in daily use, so low priority.
-2. **`cosmic_vertical_scroller`**, trackpad swipes for the strip, and keeping a fullscreen window inside the strip.
-3. **Bottom-line indicator** under internally grouped tabs (deferred by the maintainer).
-4. When Arch ships a newer `mangowm`, port again (`packaging/update.sh --check <ver>`;
+None of this is urgent.
+
+1. When Arch ships a newer `mangowm`, port again (`packaging/update.sh --check <ver>`;
    see UPDATING.md).
+2. For `cosmic_scroller`: trackpad swipes, keeping a fullscreen window inside the strip,
+   and a vertical version.
+3. COSMIC-style moves for floating, fullscreen and maximized windows. The maintainer has
+   not missed them in daily use.
+4. A line under tabs that contain a group (put off by the maintainer).
 
 ## Open questions
 
-* **Upstream interest.** The maintainer posted a feature request on Mango's Discord. If
-  maintainers want it, the work should become a PR against master (the patch is
-  now ~20 files, mostly self-contained), and this package would go away. No reply as of
-  2026-12-23 (the thread got lost in a channel reorganisation); the maintainer may re-ask, not
-  a priority.
-* **Edge insertion** flat (current) or COSMIC-literal wrap: one line in
-  `dwindle_cosmic_insert_edge`.
-* **New windows in `cosmic_dwindle`**: Mango opens flat rows, COSMIC nested pairs.
-  Settled 2026-12-23: keep Mango's flat rows.
-* **`cosmic_scroller` defaults**: list-like strip (default) vs literal; new window
-  as a column beside focus. Both settled with the maintainer; revisit after real use.
-* **Binds that set a layout**: none exist; the session sets `cosmic_dwindle` on every
-  tag. Add `bind=...,setlayout,cosmic_scroller` to `~/.config/mango/cosmic.conf`
-  (copy of `/usr/share/mangowm-cosmic/cosmic.conf`, keep its two lines). `SUPER+n`
-  (`switch_layout`) cycles through all layouts including both new ones.
+* **Upstream interest.** The maintainer posted a feature request on Mango's Discord and
+  may ask again; no reply as of 2026-12-23. If Mango wants this, it should become a
+  pull request, and this package would go away.
+
+Settled, but easy to revisit:
+
+* **Windows arriving from another display** join the top-level group flat. COSMIC wraps
+  the whole layout instead: one change in `dwindle_cosmic_insert_edge`.
+* **New windows in `cosmic_dwindle`** open in flat rows, as in Mango. COSMIC nests pairs.
+* **`cosmic_scroller`** moves columns like a list, and a new window is a column beside
+  the focused one.
 
 ## Known gaps
 
-* Fullscreen/maximized/floating windows are not moved by the COSMIC logic.
-* `layout-menu.sh` in the maintainer's config reads `config.conf` directly and will not
-  list the new layouts.
-* Previous package files are removed on rebuild; there is no rollback copy unless
-  you keep one.
-* The headless live tests have no pointer, and animations are off unless the config
-  turns them on (`test/headless.conf` has them off).
-* Move mode: new subsurfaces created while it is up are not mirrored; `cosmic_dwindle` only.
+* The COSMIC moves skip floating, fullscreen and maximized windows.
+* A group selected with `Super+[` cannot be closed as a whole.
+* Move mode does not show subsurfaces that a window creates while the mode is up.
+* The expected results in the tests come from reading cosmic-comp's code, not from
+  running it.
+* The headless tests cannot judge how things feel: animations are off unless the config turns
+  them on, and the mouse is virtual.
+* Each build deletes the previous package from `packaging/out/`. Copy it first if you want
+  a way back.

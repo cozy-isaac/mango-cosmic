@@ -1,5 +1,8 @@
 # Update status: 0.19.9 -> 0.19.19 — COMPLETE (2026-12-23)
 
+No update is in progress. The runbook is `docs/UPDATING.md`; this file records what past
+updates ran into.
+
 | Step | State |
 |---|---|
 | Rollback backup (0.19.9-23 package, patch, PKGBUILD) | done: `~/mango-cosmic-backup/0.19.9-23/` |
@@ -7,7 +10,7 @@
 | `cosmic.conf` and `~/.config/mango/config.conf` pass `mango -p` | done |
 | Package: `packaging/out/mangowm-cosmic-0.19.19-1-x86_64.pkg.tar.zst` | done |
 | Install: `-Rns mangowm-cosmic`, `-Syu`, `-U` the package, reboot | done (by the maintainer); session runs, no missing libraries |
-| Live check in a real session (also group outlines, new since the installed -22) | done (maintainer, 2026-12-23: looks good; has feedback to give later) |
+| Live check in a real session (also group outlines, new since the installed -22) | done (maintainer, 2026-12-23) |
 | Rebuild `build-layout`, rerun all live tests on the upgraded libraries, update `docs/ROADMAP.md` | done, all passed |
 | Delete `src/mango-0.19.9` | done (2026-12-23) |
 
@@ -27,16 +30,10 @@ Conflicts resolved:
 
 # Previous update: 0.18.6 -> 0.19.9 — COMPLETE (2026-12-04)
 
-Written 2026-12-04. **To resume, tell the assistant: "continue the mango-cosmic
-update; read docs/UPDATE-STATUS.md".** The generic runbook is `docs/UPDATING.md`.
-
-## Where we are
-
 | Step | State |
 |---|---|
 | Rollback backup (`mangowm-cosmic-0.18.6-4` package + old `cosmic.patch`) | done: `~/mango-cosmic-backup/` |
 | Patch ported to 0.19.6, then to **0.19.9** (Arch `extra` moved on while we worked) | done |
-| `src/mango` is the patched 0.19.9 tree; `PKGBUILD` is `pkgver=0.19.9`, `pkgrel=1` | done |
 | Unit tests (61 + 4) and a full compile, no warnings | pass |
 | Package built: `packaging/out/mangowm-cosmic-0.19.9-1-x86_64.pkg.tar.zst` | done |
 | `mangowm 0.19.9-1` installed, old `mangowm-cosmic` removed | done (by the maintainer) |
@@ -44,14 +41,6 @@ update; read docs/UPDATE-STATUS.md".** The generic runbook is `docs/UPDATING.md`
 | Live check in a real COSMIC session | done (maintainer, 2026-12-04: all works) |
 | Delete `src/mango-0.18.6` and `src/mango-0.19.6`; rebuild `build-layout`; `test/run-live.sh` | done, all passed |
 | Update `docs/ROADMAP.md` header | done |
-
-Until the package is installed, log in with the stock **Mango** entry; it works.
-
-## Next actions
-
-None: the update is finished and installed. If Arch ships a newer `mangowm`, start
-over with `packaging/update.sh --check <ver>`: the package needs the exact version.
-Current feature work is tracked in `docs/ROADMAP.md`.
 
 ## What changed in the port (for the next one)
 

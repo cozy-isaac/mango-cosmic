@@ -39,6 +39,13 @@ It needs **exactly** the `mangowm` version in `packaging/mangowm-cosmic/PKGBUILD
 
 ```sh
 pacman -Q mangowm        # must be 0.19.19
+```
+
+Either download the package from the
+[releases page](https://github.com/cozy-isaac/mango-cosmic/releases) and install it with
+`sudo pacman -U <file>`, or build it yourself:
+
+```sh
 git clone https://github.com/cozy-isaac/mango-cosmic.git && cd mango-cosmic/packaging/mangowm-cosmic
 makepkg -si
 ```
@@ -50,7 +57,11 @@ them out of `config.conf`: stock Mango rejects them. For example:
 
 ```
 bind=SUPER,t,cosmic_toggle_stack
+bind=SUPER+CTRL,s,setlayout,cosmic_scroller
 ```
+
+Every tag starts in `cosmic_dwindle`; the second line is how you get to the scrolling layout.
+Pick keys that your `config.conf` does not use yet.
 
 **Updating:** when Arch ships a new `mangowm`, `pacman -Syu` stops because of the exact
 version. Remove `mangowm-cosmic`, upgrade, and reinstall once this repository supports
@@ -65,7 +76,7 @@ Status and plans: [docs/ROADMAP.md](docs/ROADMAP.md).
 |---|---|
 | `docs/DESIGN.md` | How it works, how COSMIC's rules map onto Mango's tree, where we deviate |
 | `docs/UPDATING.md` | **Runbook** for moving to a new Mango release (written for humans and agents) |
-| `docs/UPDATE-STATUS.md` | **Status and notes of the latest Mango version update** |
+| `docs/UPDATE-STATUS.md` | Notes from past Mango version updates |
 | `docs/ROADMAP.md` | What is done, verified, next |
 | `src/mango/` | Clone of upstream at the release tag, made by `packaging/setup-src.sh`. **Uncommitted changes in it are the patch** |
 | `src/cosmic-comp/` | Shallow clone of cosmic-comp, read-only reference (`setup-src.sh --with-cosmic`) |
@@ -73,7 +84,7 @@ Status and plans: [docs/ROADMAP.md](docs/ROADMAP.md).
 | `packaging/out/` | The built `.pkg.tar.zst` (the scripts replace it on every build) |
 | `test/` | Unit tests, headless live tests (`test/clients/` has helper windows), a nested-compositor config |
 | `scripts/` | `move-dir.sh`: the stock-Mango scroller move script (see DESIGN.md) |
-| `build-layout/` | Current local meson build. |
+| `build-layout/` | Your local meson build |
 
 ## Working on it
 
@@ -82,7 +93,7 @@ packaging/setup-src.sh            # once after cloning: fetch Mango and apply th
 meson setup build-layout src/mango   # once: configure the local build
 test/run-tests.sh                 # unit tests under ASan/UBSan, ~seconds
 ninja -C build-layout             # compile the patched Mango locally (installs nothing)
-test/run-live.sh                  # real compositor code, headless and isolated, real windows (~1 min)
+test/run-live.sh                  # real compositor code, headless and isolated, real windows (~7 min)
 test/run-nested.sh                # run it as a window inside your session, ALT as modifier
 packaging/refresh-patch.sh        # after editing src/mango: regenerate cosmic.patch + checksum
 packaging/update.sh --check       # does the patch still apply to the newest upstream? tests pass?
@@ -93,7 +104,8 @@ packaging/update.sh               # move to the newest upstream release (see doc
 
 `test/headless.sh` runs the built compositor in wlroots' headless backend with its
 own runtime directory; `test/live-*.sh` open real `xterm` windows in it and drive
-it. **Drive it only through `test/mm`.** A bare `mmsg` talks to whatever
+it, also with a virtual mouse. They need `xterm`, `jq` and `python3` (one also GTK3).
+**Drive it only through `test/mm`.** A bare `mmsg` talks to whatever
 `MANGO_INSTANCE_SIGNATURE` points at, and inside your desktop that is your real
 compositor: this once opened three windows in a real session. `test/mm` ignores
 the inherited environment and refuses to run unless the test instance is up.

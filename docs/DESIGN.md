@@ -78,7 +78,7 @@ or on Up/Down, the tab leaves the stack and sits beside it
 * `move_client` is now a thin router: in `COSMIC_DWINDLE` / `COSMIC_SCROLLER` it
   calls `cosmic_move`, otherwise `move_client_stock` (the original body). That is why configs need no
   changes. `cosmic_move,<dir>` also exists as an explicit dispatch; outside
-  `cosmic_dwindle` it is the stock move. Never make `cosmic_move` call
+  these two layouts it is the stock move. Never make `cosmic_move` call
   `move_client` (infinite recursion); it calls `move_client_stock`.
 
 ## Moving to another display
@@ -163,29 +163,21 @@ a fullscreen window inside the strip.
 3. **New windows**: Mango's manual split builds *flat* rows; COSMIC tends to
    produce nested pairs. Moves on a flat row of 3+ therefore fork more often than
    a COSMIC user would see. Not changed.
-4. Not ported yet: the full move-mode visuals (see "Move mode" below for what exists),
-   drag and drop, floating handling, fullscreen/maximized windows (the move is
-   simply refused for them). Group selection and stack toggling are done (see the
-   tab-group sections).
+4. **Drags** do not widen the gaps between windows under the pointer, and the zones of a
+   group show after a short wait (see "Move mode").
+5. **Not ported**: moves of floating, fullscreen and maximized windows (refused).
 
 ## Verification status
 
-* `test/run-tests.sh`: 73 + 37 + 4 unit tests (move/strip/edge/selection logic in
-  `test_cosmic_move.c`, tab shapes in `test_tab_shape.c`, the real `dwindle_remove`
-  in `test_remove.c`), under ASan/UBSan. The move **expected results were
-  derived by reading the Rust code**, not by running cosmic-comp (it can't be built
-  here), so a misreading would pass the tests.
-* `test/run-live.sh`: the real compositor code, headless and isolated, with real
-  `xterm` windows and `mmsg`: strip moves, stacking, expelling, width presets,
-  focus scrolling, resize, fullscreen round trip, layout switching, closing,
-  literal mode, cross-output arrival in both layouts, tab-stack moves in both
-  layouts. It also passes against the built package's binary.
-* Live-tested by the maintainer on a real session (package -2): `move_client` in
-  `cosmic_dwindle` ("almost perfectly") and the tab-stack moves.
-* `cosmic_scroller` is in daily use by the maintainer: keyboard moves, also between displays.
-* **Not** verified on real hardware: the arrival fix,
-  pointer interaction (headless has no pointer), animations (disabled in the
-  headless config), multi-monitor with real outputs and scaling.
+* `test/run-tests.sh`: unit tests under ASan/UBSan. Moves, strips, edges, selection and drop
+  zones in `test_cosmic_move.c`, tab shapes in `test_tab_shape.c`, the real
+  `dwindle_remove` in `test_remove.c`. The move **expected results were derived by reading
+  the Rust code**, not by running cosmic-comp, so a misreading would pass the tests.
+* `test/run-live.sh`: the real compositor code, headless and isolated, with real windows,
+  up to two displays and a virtual mouse. It covers both layouts: moves, tabs, selection, move
+  mode, dragging and the zoomed strip.
+* In a real session: the maintainer uses both layouts, with two displays of different
+  size, by keyboard and mouse. ROADMAP.md lists what was checked.
 
 ## Scroller (stock Mango, no patch): `scripts/move-dir.sh`
 
@@ -196,11 +188,11 @@ pointing at it (`scripts/scroller.conf.snippet`). In `S` (and mirrored in `VS`):
 Left/Right expel from a column, or consume into the neighbouring column when
 alone, or jump monitors at the edge; Up/Down exchange within the column. Other
 layouts fall through to `move_client`, which in `cosmic_dwindle` is the COSMIC
-move. Exact scroller behaviour needs its own layout and tree (see ROADMAP).
+move. For the exact rules on a scrolling strip, use `cosmic_scroller` (above).
 Gotcha that cost an afternoon: `mmsg get all-clients` returns `{"clients":[...]}`,
 not an array.
 
-## Facts about Mango 0.18.6 worth remembering
+## Facts about Mango worth remembering (noted on 0.18.6)
 
 * Key binds: modifiers are a bitmask, so `SUPER+CTRL+SHIFT` and
   `SUPER+SHIFT+CTRL` are the same chord; only the first matching bind runs;
@@ -257,7 +249,8 @@ It starts after a first real move, once the arrow is up and Super+Shift stay dow
 `cosmic_move_mode_delay` (120 ms, so a quick tap does not flash it), or at once with a
 second real move in the same hold. Holding the keys alone does nothing. It ends 150 ms after they are let go. It shrinks the
 windows of the **active display** onto translucent tiles so you can see where a move
-will land. `cosmic_dwindle` only; off while the focused window is in a tab group
+will land. It works in `cosmic_dwindle` and `cosmic_scroller` (differences: "In
+`cosmic_scroller`" below); off while the focused window is in a tab group
 (it comes back when a move takes the window out), unless the whole tab group is
 selected (`Super+[`), which moves like a window. Options and hooks:
 
@@ -283,7 +276,7 @@ selected (`Super+[`), which moves like a window. Options and hooks:
   that glides there (own tween: `config.animations`, `animation_duration_move`,
   ease-out cubic; enter 160 ms, exit 120 ms). The active window gets an accent
   border, its tile is brighter. Default colours: Everforest foreground
-  `d3c6aa` at alpha 0.14 / 0.30 for tiles, accent `a7c080` (the maintainer's `focus_color`).
+  `d3c6aa` at alpha 0.14 / 0.30 for tiles; the accent follows the user's `focus_color`.
 * **Tab bars**: a slot is the window plus the bar above it, scaled together. The real
   bars are parked in `mm.park`, a disabled tree that is never destroyed (a bar that is
   itself disabled stops redrawing its text), and `card_bar_layout` copies them. Text
@@ -303,7 +296,7 @@ selected (`Super+[`), which moves like a window. Options and hooks:
   window's own values, so its focus animation keeps working underneath.
 * **Fullscreen windows** need no code: Mango's `arrange` ends another window's
   fullscreen as soon as a tiled window moves, so it is a normal tile by then.
-* **Mouse drags** (cosmic_dwindle, a tiled window, always on while move mode is
+* **Mouse drags** (a tiled window, in both layouts, always on while move mode is
   enabled). Mango's own drag code floats the window and draws it scaled
   (`drag_card_tree`); `move_mode_drag` shows the view around it after 5 px.
   `cosmic_drop_at` (dispatch/cosmic.c) is the only rule for where a drop lands; the
@@ -323,8 +316,8 @@ selected (`Super+[`), which moves like a window. Options and hooks:
   `on_tick`), not by hooks.
 * **Settings**: `cosmic_move_mode_*`, all listed with their defaults in
   `packaging/mangowm-cosmic/cosmic.conf` (a test checks that list parses).
-* Mirror scale is **uniform** (`k = s * min(slot_w/win_w, slot_h/win_h)`, `s` = 0.92
-  at full effect), centred, so nothing is stretched; the preview follows the layout
+* Mirror scale is **uniform** (`k = s * min(slot_w/win_w, slot_h/win_h)`, `s` =
+  `cosmic_move_mode_scale`, 0.92, at full effect), centred, so nothing is stretched; the preview follows the layout
   the window will land in. Each surface is cropped to the window's content box with
   `client_surface_get_source_box` (client-side shadows would spill otherwise).
   Subsurfaces are mirrored; ones created *during* the mode are not.
@@ -352,28 +345,33 @@ selected (`Super+[`), which moves like a window. Options and hooks:
 ### IPC
 
 `mmsg get all-monitors`: `move_mode`, `move_mode_tiles`, `move_mode_accents`,
-`move_mode_tabs`, `move_mode_group` (box, only with a selection). `mmsg get all-clients`:
+`move_mode_tabs`, `move_mode_outlines`, `move_mode_zoom`, and the boxes `move_mode_group` (only
+with a selection), `move_mode_accent_box` and `move_mode_drop`. `mmsg get all-clients`:
 `surface_width/height` (what the client really committed), `configure_pending`
-(its resize is unacknowledged), `move_mode_hidden`. When a window looks stuck, those
+(its resize is unacknowledged), `move_mode_hidden`, `move_mode_fade`, `move_mode_slot` (its slot in
+the layout) and `move_mode_screen` (where it is drawn). When a window looks stuck, those
 fields say whether it is the client (stale size, pending) or the drawing.
 
 ### Testing it
 
 * `test/live-movemode.sh`: on/off, one tile per window, follows a move, closing a
-  window, stays off in a tab group.
+  window, off in a tab group and back out of it. `live-movemode-extra.sh`: floating and
+  fullscreen windows, settings.
+* Dragging: `live-drag.sh`, `live-drag-monitors.sh`, `live-strip-view.sh` and
+  `live-strip-zoom.sh`, with the virtual mouse in `test/clients/mouse.py`.
 * `test/live-movemode-frames.sh`: **the regression for rule 1.** Needs python3 with
   GTK3; it uses `test/clients/tick.py`, a window that redraws every 100 ms, and checks
   every window keeps drawing after the mode. Static clients and `xterm` never showed
   this bug, so keep using a continuously redrawing client.
 * Screenshots from the headless compositor: `grim` with
-  `XDG_RUNTIME_DIR=/run/user/$UID/mct WAYLAND_DISPLAY=wayland-0` (no pointer, so
-  take frames at fixed delays). `test/headless.conf` has animations off: copy it with
+  `XDG_RUNTIME_DIR=/run/user/$UID/mct WAYLAND_DISPLAY=wayland-0`, taken at fixed
+  delays. `test/headless.conf` has animations off: copy it with
   `animations=1` to see tweens. `headless.sh start` runs the compositor under `env -i`,
   so environment variables never reach it; use flag files for experiments.
 * Under ASan: `meson setup <dir> src/mango -Db_sanitize=address -Db_lundef=false`
   (use `--reconfigure` for an existing dir after adding files), then `MANGO_BIN=<dir>/mango`.
 
-### Group outlines (built)
+### Group outlines
 
 `dwindle_cosmic_preview` (`layout/dwindle_cosmic.c`) is a **dry run**: it copies the
 tree, runs `dwindle_cosmic_move` on the copy and reports the windows the moved window
