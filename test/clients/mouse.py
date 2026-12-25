@@ -4,11 +4,12 @@
 Reads commands from stdin and answers "ok" after each one:
   move X Y      glide to X,Y (in a W x H space, see the arguments)
   down | up     left button
-usage: mouse.py SOCKET W H
+usage: mouse.py SOCKET W H [smooth]   (smooth: at a hand's pace, for recordings)
 """
 import socket, struct, sys, time
 
 W, H = int(sys.argv[2]), int(sys.argv[3])
+SMOOTH = len(sys.argv) > 4
 s = socket.socket(socket.AF_UNIX)
 s.connect(sys.argv[1])
 
@@ -66,7 +67,15 @@ for line in sys.stdin:
     a = line.split()
     if a[0] == "move":
         x, y = int(a[1]), int(a[2])
-        for i in range(1, 13):
+        if SMOOTH:
+            far = ((x - pos[0]) ** 2 + (y - pos[1]) ** 2) ** 0.5
+            n = max(20, int(far / 18))
+            for i in range(1, n + 1):
+                t = i / n
+                t = t * t * (3 - 2 * t)
+                move(round(pos[0] + (x - pos[0]) * t), round(pos[1] + (y - pos[1]) * t))
+                time.sleep(0.016)
+        for i in range(1, 0 if SMOOTH else 13):
             move(pos[0] + (x - pos[0]) * i // 12, pos[1] + (y - pos[1]) * i // 12)
             time.sleep(0.012)
         pos = [x, y]

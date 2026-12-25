@@ -11,15 +11,16 @@ entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
 
 ## What it adds
 
-* **COSMIC moves** (`cosmic_dwindle` layout): build any layout with the arrow keys. A
+* **COSMIC moves** (`cosmic_dwindle` layout): build any layout with your move keys. A
   port of the rules in [cosmic-comp](https://github.com/pop-os/cosmic-comp), reached
   through the ordinary `move_client` binds, so your config needs no changes.
 * **Tab groups**: `cosmic_toggle_stack` turns a window into a tab group. Move windows in
   and out of it, new windows open as tabs, `focusdir` steps through them.
-* **Group selection**: `Super+[` / `Super+]` select the group around a window. Move it as
-  a whole, or merge it into tabs that remember their layout.
-* **Move mode**: keep holding Super+Shift after a move and the windows shrink onto tiles,
-  so you can see where the next move goes. Every part of it can be configured.
+* **Group selection**: select the group around a window (`Super+[` and `Super+]` by default).
+  Move it as a whole, or merge it into tabs that remember their layout.
+* **Move mode**: keep holding your move bind's modifiers after a move and the windows shrink
+  onto tiles, so you can see where the next move goes. It expects Super+Shift; if your binds
+  use other keys, set `cosmic_move_mode_mods`. The rest of it can be configured too.
 * **Dragging with the mouse** (Mango's `moveresize,curmove` bind): the same view shows
   where the window will land. Drop near an edge to split a window, in its middle to make tabs.
   Drop between two windows to join their row, or along the edge of a group (or of the
@@ -27,6 +28,8 @@ entry, "Mango (COSMIC)", and your normal Mango is never modified or replaced.
 * **`cosmic_scroller`**: Mango's scrolling columns, where each column is a COSMIC tree.
   Move mode and dragging work here too, zoomed out so that you see more of the strip. Hold a
   dragged window at the side of the screen to get to columns still out of sight.
+
+![The scrolling layout: scrolling through columns, moving one with the strip zoomed out, dragging a window between two columns and stacking it under another](docs/images/scroller.gif)
 
 | Normal view | A selected group, moved as one |
 |---|---|
@@ -83,7 +86,7 @@ Status and plans: [docs/ROADMAP.md](docs/ROADMAP.md).
 | `packaging/` | PKGBUILD, generated `cosmic.patch`, session files, `setup-src.sh`, `update.sh`, `refresh-patch.sh` |
 | `packaging/out/` | The built `.pkg.tar.zst` (the scripts replace it on every build) |
 | `test/` | Unit tests, headless live tests (`test/clients/` has helper windows), a nested-compositor config |
-| `scripts/` | `move-dir.sh`: the stock-Mango scroller move script (see DESIGN.md) |
+| `scripts/` | `record-demo.sh`: records the GIFs above. `move-dir.sh`: the stock-Mango scroller move script (see DESIGN.md) |
 | `build-layout/` | Your local meson build |
 
 ## Working on it
@@ -95,6 +98,7 @@ test/run-tests.sh                 # unit tests under ASan/UBSan, ~seconds
 ninja -C build-layout             # compile the patched Mango locally (installs nothing)
 test/run-live.sh                  # real compositor code, headless and isolated, real windows (~7 min)
 test/run-nested.sh                # run it as a window inside your session, ALT as modifier
+scripts/record-demo.sh scroller   # record a README GIF again (or: dwindle)
 packaging/refresh-patch.sh        # after editing src/mango: regenerate cosmic.patch + checksum
 packaging/update.sh --check       # does the patch still apply to the newest upstream? tests pass?
 packaging/update.sh               # move to the newest upstream release (see docs/UPDATING.md)
